@@ -1,5 +1,6 @@
 ---
 type: feat
+bump: patch
 scope: partners
 user_visible: true
 breaking: false
