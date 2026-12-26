@@ -6,7 +6,7 @@
 This script is NOT part of the MCP server: it splits a schema-validated
 ``transcript.json`` (produced by ``tools/media_ingest.py``) into
 segment-aligned chunks sized to fit a partner's context window, so
-callers can feed oversized transcripts to ``media-partner`` piece by
+callers can feed oversized transcripts to ``media-analysis-partner`` piece by
 piece with intact ``t0``/``t1`` citation anchors.
 
 Contract:

@@ -6,7 +6,7 @@
 This script is NOT part of the MCP server: it builds a deterministic,
 stdlib-only BM25 index (``k1=1.5``, ``b=0.75``) over transcript chunks
 and answers queries with ranked, citation-backed hits a caller can
-paste to ``media-partner`` instead of a whole corpus. There are no
+paste to ``media-analysis-partner`` instead of a whole corpus. There are no
 embeddings and no network calls in v1 - retrieval is pure term
 matching, which keeps results reproducible run to run.
 

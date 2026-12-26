@@ -662,6 +662,35 @@ class ConfigReloadTest(unittest.TestCase):
         self.assertIsNone(server._config_error)
 
 
+def _review_config(path: Path, tmpdir: Path, partner_id: str = "review-partner") -> None:
+    """Write a minimal valid review-toolset config for outcome tests."""
+    section = {
+        "enabled": True,
+        "toolset": "review",
+        "backend": "copilot-direct",
+        "harness": "harness/gh-copilot-partner.txt",
+        "default_skill": "reviewer",
+        "auth": {},
+        "options": {
+            "review": {
+                "max_diff_chars": 200000,
+                "max_context_chars": 50000,
+                "max_files": 20,
+                "max_file_chars": 100000,
+                "max_findings": 20,
+                "cache_dir": str(tmpdir / "cache"),
+                "cache_ttl_seconds": 3600,
+                "allowed_models": {
+                    "claude": {"backend_model": "claude-sonnet-5.5", "match": "exact"}
+                },
+            }
+        },
+        "model": "claude-sonnet-5.5",
+        "timeout_seconds": 240,
+    }
+    path.write_text(json.dumps({"partners": {partner_id: section}}), encoding="utf-8")
+
+
 class RequestLogTest(unittest.TestCase):
     def setUp(self):
         self.env = patch.dict(
@@ -671,6 +700,18 @@ class RequestLogTest(unittest.TestCase):
         )
         self.env.start()
         self.addCleanup(self.env.stop)
+
+    def _review_server(self):
+        """A review-toolset server on a synthetic config (no shipped review partner)."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tmpdir = Path(tmp.name)
+        path = tmpdir / "config.json"
+        _review_config(path, tmpdir)
+        env = patch.dict(os.environ, {"PARTNER_CONFIG": str(path)})
+        env.start()
+        self.addCleanup(env.stop)
+        return PartnerMCPServer("review-partner")
 
     def _call_logged(self, server, name, arguments):
         stderr = io.StringIO()
@@ -780,7 +821,7 @@ class RequestLogTest(unittest.TestCase):
     # -- review_code outcome mapping ------------------------------------------
 
     def test_review_code_error_artifact_logs_error_outcome(self):
-        server = PartnerMCPServer("auto-reviewer")
+        server = self._review_server()
         result, error, records, _ = self._call_logged(server, "review_code", {})
         self.assertIsNone(error)
         assert result is not None
@@ -789,7 +830,7 @@ class RequestLogTest(unittest.TestCase):
         self.assertEqual(records[0]["outcome"], "error")
 
     def test_review_code_rejected_artifact_logs_rejected_outcome(self):
-        server = PartnerMCPServer("auto-reviewer")
+        server = self._review_server()
         args = {
             "head_sha": "a" * 40,
             "base_sha": "b" * 40,
@@ -804,7 +845,7 @@ class RequestLogTest(unittest.TestCase):
         self.assertEqual(records[0]["outcome"], "rejected")
 
     def test_review_code_ok_artifact_logs_ok_outcome(self):
-        server = PartnerMCPServer("auto-reviewer")
+        server = self._review_server()
         ok_text = json.dumps({"status": "ok", "findings": []})
         with patch.object(PartnerMCPServer, "_review_code", return_value=ok_text):
             _, error, records, _ = self._call_logged(server, "review_code", {})
@@ -813,7 +854,7 @@ class RequestLogTest(unittest.TestCase):
         self.assertEqual(records[0]["outcome"], "ok")
 
     def test_review_code_unparseable_result_logs_unknown_outcome(self):
-        server = PartnerMCPServer("auto-reviewer")
+        server = self._review_server()
         with patch.object(PartnerMCPServer, "_review_code", return_value="not json"):
             result, error, records, _ = self._call_logged(server, "review_code", {})
         self.assertIsNone(error)

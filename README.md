@@ -16,12 +16,12 @@ One Python entrypoint runs multiple partner instances. Each instance has its own
 - `ux-architect-partner` - information architecture and UX advisory: interaction flows, navigation, states, forms and accessibility (`advisory` toolset, Gemini API).
 - `spec-writer-partner` - spec and contract drafting advisory: user stories, acceptance criteria, edge cases, role matrices and draft interface contracts (`advisory` toolset, Gemini API).
 - `strategy-consultant-partner` - strategy consulting advisory: named frameworks (SWOT/PESTEL/Porter's Five Forces/BCG), growth hypotheses and risk registers (`advisory` toolset, Gemini API).
-- `market-partner` - market analysis advisory: competitor matrices, segmentation and TAM/SAM/SOM estimation from caller-supplied signals (`advisory` toolset, Gemini API).
+- `org-market-partner` - market analysis advisory: competitor matrices, segmentation and TAM/SAM/SOM estimation from caller-supplied signals (`advisory` toolset, Gemini API).
 - `org-design-partner` / `operating-model-partner` / `role-architecture-partner` - organizational design advisory for AI-native companies, split by concern: org structures and span of control, committees/RACI/quorums, and role/hand-off contracts (`advisory` toolset, Gemini API; all three share one org-design harness contract).
-- `media-partner` - transcript-analysis advisory for recorded meetings and talks (`advisory` toolset, Gemini API).
+- `media-analysis-partner` - transcript-analysis advisory for recorded meetings and talks (`advisory` toolset, Gemini API).
 - `text-quality-partner` - pre-publication draft gate triage over caller-supplied AI-detection and uniqueness readings (`advisory` toolset, Gemini API).
-- `auto-reviewer` - Gemini-backed advisory second-opinion review of unified diffs with strict model provenance (`review` toolset); powers the automated PR review workflow.
-- `local-openai-partner` - optional partner for any OpenAI-compatible endpoint, disabled by default.
+
+The `openai-compatible` backend adapter also ships in `partners/backends/` but no configured partner uses it in the example config; wire a local `partners/config.json` entry when you need it (see "openai-compatible backend" below). The `review` toolset machinery (`review_code`, `list_reviewer_models`) likewise remains available to locally configured partners but ships unconfigured.
 
 Further docs: [docs/PARTNERS.md](docs/PARTNERS.md) - per-partner usage, tool surfaces, examples and the orchestration routing map.
 
@@ -54,7 +54,7 @@ partners/
 tools/
   mcp_smoke.py                    local JSON-RPC smoke client
   fake_openai_server.py           deterministic loopback OpenAI-compatible endpoint
-  media_ingest.py                 offline transcript ingest for media-partner
+  media_ingest.py                 offline transcript ingest for media-analysis-partner
   visual_adapter.py               optional visual annotations for transcript.json
   transcript_chunker.py           segment-aligned chunking for oversized transcripts
   transcript_rag.py               BM25 retrieval index over transcript corpora
@@ -74,7 +74,7 @@ Edit `partners/config.json`. Secrets are intentionally stored in the local JSON 
 
 For `gh-copilot-partner`, `auth.github_oauth_token` must be an OAuth user token accepted by the GitHub Copilot auth flow (`gho_` or `ghu_` in typical flows). A generic GitHub token may not be sufficient: access depends on the OAuth app, token scopes and Copilot plan. The server exchanges it for a short-lived Copilot session token, discovers `api_base`, then calls `/models` and the supported completion endpoint.
 
-For the Gemini-backed partners (`auto-reviewer` and every `advisory` partner), `auth.gemini_api_key` is a Google AI Studio API key.
+For the Gemini-backed partners (every `advisory` partner), `auth.gemini_api_key` is a Google AI Studio API key.
 
 ### Environment overrides
 
@@ -87,7 +87,7 @@ Exact examples:
 
 - `QP_AUTH_GH_COPILOT_PARTNER_GITHUB_OAUTH_TOKEN`
 - `QP_AUTH_PRODUCT_MANAGER_PARTNER_GEMINI_API_KEY`
-- `QP_AUTH_LOCAL_OPENAI_PARTNER_API_KEY`
+- `QP_AUTH_STRATEGY_CONSULTANT_PARTNER_GEMINI_API_KEY`
 - `QP_MODEL_GH_COPILOT_PARTNER`
 
 A non-empty environment value wins over `partners/config.json`; empty or whitespace-only values are ignored. `partners/config.json` stays local and gitignored either way - the variables only change where a value is resolved from, never where it is stored. There are no generic overrides for `models`, `fallback_models`, `generation` or `options`.
@@ -131,7 +131,7 @@ Common tools:
 - `list_partner_models()` - provider models available to the configured account.
 - `list_partner_skills()` - installed skill packs.
 
-Ask tools (advertised by every non-`review` toolset - `gh-copilot-partner`, `local-openai-partner` and every `advisory` partner):
+Ask tools (advertised by every non-`review` toolset - `gh-copilot-partner` and every `advisory` partner):
 
 - `ask_stateless_partner(question, context?, files?, skill?, role?, model?)`
 - `ask_stateful_partner(question, context?, files?, thread?, skill?, role?, model?)`
@@ -143,7 +143,7 @@ The historical tool names `ask_partner`, `ask_partner_v2`, `ask_code_partner*` a
 
 `ask_stateful_partner` accepts the same arguments as `ask_stateless_partner` plus an optional `thread` handle, and returns a structured JSON object instead of bare text: `{"partner_id", "skill", "model_requested", "model_used", "model_match", "thread", "text"}`. `model_requested` is the candidate model that produced the answer, `model_used` is the provider-reported served model (or `null` when the backend reports none), and `model_match` is `true`/`false`/`null` - `null` when `model_used` is absent. On backends with server-side conversation state (the `gemini` backend via the Interactions API) every `ask_stateful_partner` call runs on a stored provider thread: the response `thread` value is a rotating handle `<partner>:<interaction-id>` to pass back on the next call so follow-up turns send only the new question while the provider carries the history server-side (retention is provider-side). Handles are partner-scoped; on backends without server-side state, threadless calls stay stateless with `"thread": null` and passing `thread` fails `invalid_request`.
 
-`auto-reviewer` tools (`toolset: "review"`):
+`review`-toolset tools (no configured partner ships in the example config; available to local `partners/config.json` entries):
 
 - `list_reviewer_models()`
 - `review_code(head_sha, base_sha, diff, model, strict_model?, skill?, context?, files?, review_id?)`
@@ -152,7 +152,7 @@ Dialog calls are stateless: pass the whole message history in each call. The opt
 
 ## Advisory partners
 
-`software-architect-partner`, `architecture-auditor-partner`, `product-manager-partner`, `ux-architect-partner`, `spec-writer-partner`, `strategy-consultant-partner`, `market-partner`, `org-design-partner`, `operating-model-partner`, `role-architecture-partner`, `media-partner` and `text-quality-partner` are enabled-by-default Gemini-backed advisory instances sharing the generic `advisory` toolset. Each partner owns exactly one skill pack under its own `skills_root`, so per-role packs evolve without collisions; the three org partners share the `harness/org-partner.txt` contract, and `local-openai-partner` shows the same shared-file precedent through `skills_root`/`harness`. They answer through `ask_stateless_partner` / `ask_stateful_partner` with prose, framework-style output rather than a strict artifact. All advisory partners run `models.default` `gemini-4-hydrogen` with `gemini-4-neon` and `gemini-4-argon` fallbacks, `thinking_level: "high"` and `max_continuations: 8`; the two architecture partners allow up to `timeout_seconds` 2000 for long design consultations.
+`software-architect-partner`, `architecture-auditor-partner`, `product-manager-partner`, `ux-architect-partner`, `spec-writer-partner`, `strategy-consultant-partner`, `org-market-partner`, `org-design-partner`, `operating-model-partner`, `role-architecture-partner`, `media-analysis-partner` and `text-quality-partner` are enabled-by-default Gemini-backed advisory instances sharing the generic `advisory` toolset. Each partner owns exactly one skill pack under its own `skills_root`, so per-role packs evolve without collisions; the three org partners share the `harness/org-partner.txt` contract. They answer through `ask_stateless_partner` / `ask_stateful_partner` with prose, framework-style output rather than a strict artifact. All advisory partners run `models.default` `gemini-4-hydrogen` with `gemini-4-neon` and `gemini-4-argon` fallbacks, `thinking_level: "high"` and `max_continuations: 8`; the two architecture partners allow up to `timeout_seconds` 2000 for long design consultations.
 
 Capability boundaries:
 
@@ -162,7 +162,7 @@ Capability boundaries:
 
 ## Advisory code review
 
-The `auto-reviewer` partner exposes a strict review toolset instead of the conversational `ask_*` tools.
+The `review` toolset exposes a strict second-opinion review surface instead of the conversational `ask_*` tools. `partners/config.example.json` ships no review-toolset partner since the `auto-reviewer` instance was removed (issue #117); a locally configured partner on `toolset: "review"` gets the same machinery.
 
 - `list_reviewer_models()` returns the allowlisted model aliases, their pinned backend model IDs and the configured input limits. It is metadata only and performs no provider access.
 - `review_code` runs one advisory second-opinion review and always returns a schema-valid JSON artifact (`status` is `ok`, `rejected` or `error`).
@@ -171,7 +171,7 @@ Required `review_code` arguments: `head_sha` and `base_sha` (40-hex SHAs echoed 
 
 With `strict_model` (default `true`) the call fails closed unless live model discovery confirms the pinned backend model and the provider-reported `model_used` matches it; the artifact `provenance` records `model_alias`, `model_requested`, `model_used`, `model_match` and `discovery_confirmed`. Setting `strict_model: false` downgrades a mismatch to a warning with `model_match: false`.
 
-The optional `skill` argument selects an installed review skill pack from `list_partner_skills`; when omitted, the configured `default_skill` (`reviewer`) is used. An unknown skill name fails closed with `status=error`, `invalid_request` before any provider access. The resolved skill name participates in the `idempotency_key` material, so identical inputs under different skills never share a cache entry.
+The optional `skill` argument selects an installed review skill pack from `list_partner_skills`; when omitted, the configured `default_skill` is used. An unknown skill name fails closed with `status=error`, `invalid_request` before any provider access. The resolved skill name participates in the `idempotency_key` material, so identical inputs under different skills never share a cache entry.
 
 Optional `files` entries are bounded extra context: a repo-relative path string acts as a label only, while `{name, content}` objects attach inline text. All file contents are caller-supplied; the server never reads the filesystem.
 
@@ -179,35 +179,16 @@ The artifact is advisory only (`advisory: true`): it never authorizes a merge an
 
 When model output fails artifact validation, the service makes at most one bounded repair retry on the same resolved backend model: the retry prompt reuses the original prompt and appends a fresh nonce-delimited section with the truncated previous output and stable validation issue codes. Output containing secret-like text is never echoed back to the provider - the retry is skipped entirely - and the retry response goes through the same `model_used` provenance check. A successful repair is surfaced via the artifact warning `model output repaired after one retry`; every other outcome fails closed as `status=error`, `invalid_output`.
 
-## Auto PR review
+## openai-compatible backend
 
-The `auto_review` workflow (`.github/workflows/auto_review.yml`) posts an automated advisory review on every pull request (`opened`, `synchronize`, `reopened`). It runs the `auto-reviewer` partner instance - the `review` toolset served by the Gemini backend on `gemini-3.5-flash` - through `tools/pr_review.py`, then publishes the result as a `github-actions[bot]` PR review via `GITHUB_TOKEN`.
-
-How to read the posted review:
-
-- The review `event` is always `COMMENT`: advisory only, it never approves, requests changes, or blocks a merge.
-- The body opens with a machine-readable `AUTO_REVIEW_VERDICT:` line. `APPROVE` means no `blocker`/`major` findings, `REQUEST_CHANGES` means at least one, `ERROR` means the review did not complete (the payload still posts and explains why), and `DRY_RUN` marks the `--dry-run` stub skeleton where the partner call was skipped entirely.
-- Findings anchored to changed lines arrive as inline comments prefixed `[CRITICAL]`, `[WARNING]` or `[MINOR]`; anything that cannot anchor to the diff is folded into the body instead.
-
-Cost tracking: when the provider reports token usage, the posted review body ends with a compact `Usage: in <p> / out <c> / total <t> tokens` line and the runner emits one `auto_review_usage prompt_tokens=... est_cost_usd=...` stderr record. The workflow's "Usage summary" step adds a token/cost table to the job summary, and each run uploads a `auto-review-usage-<run_id>` workflow artifact containing `usage.json` (token counters, model, head SHA, PR number); cumulative accounting means downloading and summing those artifacts - there is no state backend yet. Estimated cost comes from a hardcoded approximate price table in `tools/pr_review.py` (gemini-3.5-flash ≈ $0.30/M input tokens, $2.50/M output tokens as of 2026-11-10); the AI Studio quota page stays the source of truth. At those prices a typical diff of ~12K input / ~1.5K output tokens costs roughly $0.0073 per review - an estimate, not a billing figure.
-
-Setup and disabling:
-
-- Requires the `GEMINI_API_KEY` repository secret configured under **Settings -> Secrets and variables -> Actions**. When the secret is absent (for example on forks) the job skips the review and posts a short note instead of failing.
-- The workflow builds `partners/config.json` from `partners/config.example.json` at job start and injects the key; the file is runner-local and never committed.
-- The job is not a required check and every fallible step soft-fails, so a broken auto-review never blocks a merge. To disable auto-review entirely, delete `.github/workflows/auto_review.yml` or gate the job with `if: false`.
-- Locally the same runner works offline against `partners/config.json`: `python3 tools/pr_review.py --diff-file diff.txt --commit-id <40-hex head sha> --out review.json` (`--dry-run` emits a stub skeleton without a partner call, `--strict` exits non-zero on partner failure).
-
-## local-openai-partner (OpenAI-compatible endpoint)
-
-`local-openai-partner` is a disabled-by-default partner that talks to any OpenAI-compatible HTTP endpoint through the `openai-compatible` backend. It stays disabled in `partners/config.example.json`; enable it only in a local `partners/config.json` after pointing it at an endpoint you control. Because `options.openai.base_url` can be any host, enabling this partner sends prompts and file context to that endpoint - keep it off unless the endpoint is intended.
+The `openai-compatible` backend adapter talks to any OpenAI-compatible HTTP endpoint - self-hosted models, local proxies or corporate gateways. `partners/config.example.json` carries no partner on it; wire one in a local `partners/config.json` (`backend: "openai-compatible"`, `options.openai.base_url`, optional `auth.api_key`) after pointing it at an endpoint you control. Because `options.openai.base_url` can be any host, a partner on this backend sends prompts and file context to that endpoint - configure it only for endpoints you intend.
 
 Endpoint contract under `options.openai.base_url` (for example `http://127.0.0.1:11434/v1`):
 
 - `GET {base_url}/models` must return `{"object": "list", "data": [{"id": "...", "object": "model"}, ...]}`. The ids feed `list_partner_models()`.
 - `POST {base_url}/chat/completions` accepts `{"model", "messages", "stream": false, "temperature", "max_tokens"}` and must return `choices[0].message.content` as a non-empty string. A top-level `model` string is optional; when present it is reported as `model_used`.
 
-Authentication is optional. When `auth.api_key` - or the `QP_AUTH_LOCAL_OPENAI_PARTNER_API_KEY` environment override - is set, it is sent as `Authorization: Bearer <key>`; endpoints without auth can leave the placeholder in place or omit `auth` entirely.
+Authentication is optional. When `auth.api_key` - or the partner-scoped `QP_AUTH_<PARTNER_ID>_API_KEY` environment override - is set, it is sent as `Authorization: Bearer <key>`; endpoints without auth can leave the placeholder in place or omit `auth` entirely.
 
 For repeatable no-secret testing run the bundled fake endpoint. It binds 127.0.0.1 only, serves the two fixed ids `fake-model-a` and `fake-model-b`, returns deterministic `fake-ok: ...` answers and exposes `GET /healthz` for readiness polling:
 
@@ -223,7 +204,7 @@ Then point `options.openai.base_url` at `http://127.0.0.1:4143/v1`. The `openai-
 
 ## Media transcript ingest
 
-`tools/media_ingest.py` is an offline companion to `media-partner`. It is not part of the MCP server: it turns a media reference into a schema-validated `transcript.json` artifact on stdout or at `--output` (mode 0600), and callers pass that artifact to `media-partner` through the ordinary `context` or `files` arguments of the ask tools. The tool is stdlib-only; all external work is delegated to binaries through argv lists (never a shell), explicit timeouts and named errors.
+`tools/media_ingest.py` is an offline companion to `media-analysis-partner`. It is not part of the MCP server: it turns a media reference into a schema-validated `transcript.json` artifact on stdout or at `--output` (mode 0600), and callers pass that artifact to `media-analysis-partner` through the ordinary `context` or `files` arguments of the ask tools. The tool is stdlib-only; all external work is delegated to binaries through argv lists (never a shell), explicit timeouts and named errors.
 
 Prerequisites:
 
@@ -264,7 +245,7 @@ python3 tools/media_ingest.py validate transcript.json
 
 Every transcript declares `source.transcription_method` and `source.transcription_trust`: `local_asr` and `caller_supplied` map to `self_transcribed`, while `yt_dlp_captions` maps to `platform_captions` - platform-authored or auto-generated captions of unknown quality, explicitly labeled so downstream consumers can weigh them accordingly. `--ref` overrides `source.ref` on every ingest subcommand; `from-file` defaults to the media basename so local paths never reach the artifact, and the URL subcommands default to the URL itself.
 
-Speaker turn tagging: `--diarize` on any ASR path (`from-file` without `--transcript-file`, `from-youtube --asr`, `from-web-page`) passes `--tinydiarize` to whisper-cli, which requires a tdrz-capable model (for example `ggml-small.en-tdrz.bin`) and a whisper.cpp build that supports the flag. When turn tagging works, `segments[].speaker` carries turn-relative labels `S0`, `S1`, ... marking speaker *changes* within that one file. These are turn tags, not speaker identity: they are not stable across files, across runs, or as real-world identities, so media-partner must not read them as "who is speaking". When the binary or model cannot produce turn tags the flag soft-skips: ingest still succeeds with `speaker: null` and a stderr note. `--diarize-required` turns the same gap into a hard `diarization_unavailable` error. Both flags are rejected with `invalid_usage` outside ASR modes (platform captions, `--transcript-file`).
+Speaker turn tagging: `--diarize` on any ASR path (`from-file` without `--transcript-file`, `from-youtube --asr`, `from-web-page`) passes `--tinydiarize` to whisper-cli, which requires a tdrz-capable model (for example `ggml-small.en-tdrz.bin`) and a whisper.cpp build that supports the flag. When turn tagging works, `segments[].speaker` carries turn-relative labels `S0`, `S1`, ... marking speaker *changes* within that one file. These are turn tags, not speaker identity: they are not stable across files, across runs, or as real-world identities, so media-analysis-partner must not read them as "who is speaking". When the binary or model cannot produce turn tags the flag soft-skips: ingest still succeeds with `speaker: null` and a stderr note. `--diarize-required` turns the same gap into a hard `diarization_unavailable` error. Both flags are rejected with `invalid_usage` outside ASR modes (platform captions, `--transcript-file`).
 
 Error contract (stderr `ERROR <code>: <message>`, exit 1):
 
@@ -310,7 +291,7 @@ Named errors (stderr `ERROR <code>: <message>`, exit 1): `auth_error` (missing o
 
 ### Transcript chunking and retrieval
 
-`tools/transcript_chunker.py` and `tools/transcript_rag.py` are two more offline, stdlib-only companions to `media-partner`, for when a `transcript.json` is too large for one `context`/`files` argument or when questions span many transcripts at once.
+`tools/transcript_chunker.py` and `tools/transcript_rag.py` are two more offline, stdlib-only companions to `media-analysis-partner`, for when a `transcript.json` is too large for one `context`/`files` argument or when questions span many transcripts at once.
 
 **Why:** partners have context limits, and ad-hoc splitting destroys the `[mm:ss]` citations the partner's answers rely on. The chunker emits segment-aligned chunks - it never splits a segment mid-text - that keep `t0`/`t1`, the covered `segment_ids` and the `speaker_set`, so every chunk stays citation-backed. The retrieval tool ranks those chunks with deterministic BM25, so a caller can attach only the few relevant chunks to a question instead of a whole corpus.
 
@@ -392,9 +373,9 @@ Error contract (stderr `ERROR <code>: <message>`, exit 1): `invalid_usage`, `ent
 
 Prompt composition order: base harness, skill prompt, then the caller's question context. `skill` can be passed per tool call; otherwise `default_skill` from the config is used.
 
-Set `skills_root` in a partner config to share a skill directory across partner IDs. The example `local-openai-partner` reuses `skills/gh-copilot-partner`.
+Set `skills_root` in a partner config to share a skill directory across partner IDs.
 
-Each advisory partner ships exactly one pack under its own `skills/<partner>/` directory - `software-architect`, `architecture-auditor`, `product-manager`, `ux-architect`, `spec-writer`, `strategy-consultant`, `market-synthesis`, `org-design`, `operating-model`, `role-architecture`, `media-analysis` and `text-quality` respectively - and the `auto-reviewer` ships the `reviewer` pack used by the automated PR review workflow.
+Each advisory partner ships exactly one pack under its own `skills/<partner>/` directory - `software-architect`, `architecture-auditor`, `product-manager`, `ux-architect`, `spec-writer`, `strategy-consultant`, `market-synthesis`, `org-design`, `operating-model`, `role-architecture`, `media-analysis` and `text-quality` respectively.
 
 ## Error contract
 

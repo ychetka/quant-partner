@@ -19,10 +19,10 @@ The tool surface depends on the partner's configured `toolset`:
 
 - Common tools (all non-review toolsets): `partner_info()`, `list_partner_models()`, `list_partner_skills()`.
 - Ask tools (all non-review toolsets): `ask_stateless_partner(question, context?, files?, skill?, role?, model?)`, `ask_stateful_partner(...)`, `ask_partner_dialog(messages, context?, skill?, role?, model?)`.
-- `advisory` toolset (`software-architect-partner`, `architecture-auditor-partner`, `product-manager-partner`, `ux-architect-partner`, `spec-writer-partner`, `strategy-consultant-partner`, `market-partner`, `org-design-partner`, `operating-model-partner`, `role-architecture-partner`, `media-partner`, `text-quality-partner`): the ask tools plus the optional grounding fields `decision_to_make`, `options_considered`, `constraints` and `context_pack` described below.
-- `code` toolset (`gh-copilot-partner`, `local-openai-partner`): the ask tools and the common tools, without the grounding fields.
+- `advisory` toolset (`software-architect-partner`, `architecture-auditor-partner`, `product-manager-partner`, `ux-architect-partner`, `spec-writer-partner`, `strategy-consultant-partner`, `org-market-partner`, `org-design-partner`, `operating-model-partner`, `role-architecture-partner`, `media-analysis-partner`, `text-quality-partner`): the ask tools plus the optional grounding fields `decision_to_make`, `options_considered`, `constraints` and `context_pack` described below.
+- `code` toolset (`gh-copilot-partner`): the ask tools and the common tools, without the grounding fields.
 - Any other configured `toolset` value routes to the same generic surface (the ask tools, no grounding fields - those are gated strictly on `toolset` being `advisory`).
-- `review` toolset (`auto-reviewer`): `partner_info()`, `list_partner_skills()`, `list_reviewer_models()`, `review_code(head_sha, base_sha, diff, model, strict_model?, skill?, context?, files?, review_id?)` - the conversational `ask_*` tools are not exposed.
+- `review` toolset (no partner ships configured; the machinery stays available to local `partners/config.json` entries): `partner_info()`, `list_partner_skills()`, `list_reviewer_models()`, `review_code(head_sha, base_sha, diff, model, strict_model?, skill?, context?, files?, review_id?)` - the conversational `ask_*` tools are not exposed.
 
 `ask_partner_dialog` is DEPRECATED: it remains only for backends without server-side conversation threads (`copilot-direct`, `openai-compatible`). Prefer `ask_stateful_partner`, which keeps the consultation history provider-side. The retired names `ask_partner`, `ask_partner_v2`, `ask_code_partner*` and `ask_product_partner*` are no longer advertised and fail as unknown tools.
 
@@ -44,7 +44,7 @@ Advisory grounding fields (`advisory` toolset only - other toolsets do not adver
 - All four are optional on `ask_stateless_partner`, `ask_stateful_partner` and `ask_partner_dialog`. On `ask_stateless_partner` and `ask_stateful_partner` they compose into the user message in the stable order question, `## Context`, the grounding sections, then `## File:` excerpts; on `ask_partner_dialog` they join the same leading user context turn as `context`.
 - Fail-soft rule: an `ask_stateless_partner` or `ask_stateful_partner` call carrying none of `decision_to_make`, `options_considered`, `constraints`, `context`, `context_pack` or `files` is ungrounded, and the composed message ends with an instruction to respond with exactly 2-3 numbered clarifying questions and nothing else. Any one grounding field suppresses the instruction. `ask_partner_dialog` calls and `ask_stateful_partner` thread continuations are exempt - the supplied history is itself grounding.
 
-Skill naming: every advisory partner owns exactly one skill pack under its own `skills/<partner>/` directory - one skill per partner, always the configured `default_skill`. The `gh-copilot-partner` / `local-openai-partner` pair is the exception: they share several packs under `skills/gh-copilot-partner` via `skills_root`. Call `list_partner_skills` on the target partner instead of guessing a name.
+Skill naming: every advisory partner owns exactly one skill pack under its own `skills/<partner>/` directory - one skill per partner, always the configured `default_skill`. `gh-copilot-partner` is the exception: it carries several packs under `skills/gh-copilot-partner`. Call `list_partner_skills` on the target partner instead of guessing a name.
 
 ## gh-copilot-partner
 
@@ -243,13 +243,13 @@ Example:
 
 Boundary notes: frameworks and assumptions are reasoning aids, not verified market facts - there is no live data or research access and every output is built only from caller-supplied inputs, with confidence labels separating evidence from judgment.
 
-## market-partner
+## org-market-partner
 
 Market-analysis advisory through the Gemini API. Turns caller-supplied market signals into structured analysis: segmentation, personas, competitor matrices and TAM/SAM/SOM estimation. It helps the caller think clearly about a market; it does not research one.
 
 - Toolset: `advisory` - `ask_stateless_partner`, `ask_stateful_partner`, `ask_partner_dialog` plus the common tools.
 - Default skill: `market-synthesis`.
-- Skills root: `skills/market-partner`.
+- Skills root: `skills/org-market-partner`.
 
 | Skill | When to use |
 | --- | --- |
@@ -352,13 +352,13 @@ Example:
 
 Boundary notes: same advisory guarantees as `org-design-partner` - caller-supplied facts only, advisory drafts that need qualified human validation before adoption.
 
-## media-partner
+## media-analysis-partner
 
 Transcript-analysis advisory through the Gemini API. Answers questions about recorded meetings, talks and discussions strictly from a caller-supplied transcript: transcript Q&A, decision extraction and meeting summarization with [mm:ss] timestamp citations.
 
 - Toolset: `advisory` - `ask_stateless_partner`, `ask_stateful_partner`, `ask_partner_dialog` plus the common tools.
 - Default skill: `media-analysis`.
-- Skills root: `skills/media-partner`.
+- Skills root: `skills/media-analysis-partner`.
 - Transcripts are produced offline by `tools/media_ingest.py` (not part of the MCP server): `from-file` runs local whisper.cpp ASR or normalizes a caller-supplied transcript file (plain text, SRT, VTT or loose JSON), `from-youtube` pulls platform captions through `yt-dlp` or downloads the audio for local ASR (`--asr`), and `from-web-page` downloads page media through `yt-dlp` for local ASR - all emit a schema-validated `transcript.json`, kept in a bounded cache keyed by content hash (0600 files, hours-scale TTL). Pass the transcript through `context` or `files` on ordinary calls - the partner stays text-in/text-out and never caches answers.
 
 | Skill | When to use |
@@ -412,62 +412,9 @@ Example:
 
 Boundary notes: the partner never computes AI-likelihood or uniqueness scores itself - every score is a caller-supplied third-party reading treated as evidence, not ground truth. Verdicts are advisory and map to the caller's thresholds; the publish or hold decision belongs to the caller's gate and no publication, moderation or platform outcome is ever guaranteed. With no detector payload supplied it names the missing evidence and can offer only a slop-pattern read, clearly labeled as unverifiable against the gate.
 
-## auto-reviewer
+## openai-compatible backend
 
-Strict advisory second-opinion review of unified diffs through the `review` toolset, purpose-built for automated pull-request review. Unlike the conversational partners it returns exactly one schema-valid JSON artifact per call (`status` is `ok`, `rejected` or `error`), with model provenance enforced by `strict_model` and an allowlist of model aliases instead of free-form model IDs.
-
-- Toolset: `review` - `partner_info`, `list_partner_skills`, `list_reviewer_models`, `review_code`. No `ask_*` tools and no `list_partner_models`.
-- Default skill: `reviewer`.
-- Skills root: `skills/auto-reviewer`.
-- Backend: `gemini`; the single allowlisted model alias `gemini` pins `gemini-3.5-flash` (`match: exact`).
-- The caller-facing runner `tools/pr_review.py` invokes `review_code` and folds the artifact into a GitHub PR-review payload; the full contract - required arguments, `strict_model` provenance, artifact caching, repair retry and input limits - is documented in [README.md](../README.md) under "Advisory code review" and "Auto PR review".
-
-| Skill | When to use |
-| --- | --- |
-| `reviewer` | Used by the auto-review CI runner (tools/pr_review.py) through the review_code tool for an independent, non-binding pull-request review. |
-
-Call it when:
-
-- You run the `auto_review` GitHub workflow or `tools/pr_review.py` and need the reviewed artifact behind `AUTO_REVIEW_VERDICT`.
-- You have a unified diff in hand and want an independent second opinion as a stable, schema-valid artifact (`ok`/`rejected`/`error`) that downstream automation can consume, not prose.
-- You need the result pinned to an allowlisted model with provider-confirmed provenance.
-
-Example:
-
-```json
-{"jsonrpc": "2.0", "id": "call", "method": "tools/call", "params": {"name": "review_code", "arguments": {"head_sha": "<40-hex PR head sha>", "base_sha": "<40-hex PR base sha>", "diff": "diff --git a/tools/pr_review.py b/tools/pr_review.py\n...", "model": "gemini"}}}
-```
-
-Boundary notes: `advisory` is always `true` - the artifact never authorizes a merge, never publishes reviews or comments, and every finding is anchored to a path and RIGHT-side line in the supplied diff. Oversized, unsafe or secret-like input is rejected before any provider access. The instance never posts to GitHub itself; publication is the workflow's job via `GITHUB_TOKEN`.
-
-## local-openai-partner
-
-Disabled-by-default partner that talks to any OpenAI-compatible HTTP endpoint through the `openai-compatible` backend - self-hosted models, local proxies or corporate gateways. It shares the `gh-copilot-partner` harness contract and skill packs, so it answers the same engineering persona once pointed at an endpoint.
-
-- Toolset: `code` - `ask_stateless_partner`, `ask_stateful_partner`, `ask_partner_dialog` plus the common tools.
-- Default skill: `software-architect`.
-- Skills root: `skills/gh-copilot-partner` (shared with `gh-copilot-partner` via `skills_root`).
-- Disabled in `partners/config.example.json`; enable it only in a local `partners/config.json`.
-
-| Skill | When to use |
-| --- | --- |
-| `software-architect` | Use for system design, service decomposition, data flow, backend/frontend boundaries and architecture review. |
-| `polyglot-developer` | Use for implementation planning, dependency choice, code structure, refactoring steps and language-specific trade-offs. |
-| `code-reviewer` | Use for reviewing diffs, architecture patches, protocol code, error handling, security-sensitive paths and test plans. |
-
-Call it when:
-
-- You want the code-partner tool surface backed by an endpoint you control (Ollama, vLLM, a proxy or an internal gateway).
-- You need a reference config for wiring a custom OpenAI-compatible deployment: `options.openai.base_url`, optional `auth.api_key`, `model` and `generation`.
-- You want no-secret testing of the full pipeline against `tools/fake_openai_server.py`.
-
-Example:
-
-```json
-{"jsonrpc": "2.0", "id": "call", "method": "tools/call", "params": {"name": "ask_stateless_partner", "arguments": {"question": "Critique this module boundary proposal for the ingest pipeline.", "context": "Offline transcript ingest tool; stdlib-only; bounded local cache keyed by content hash.", "skill": "polyglot-developer"}}}
-```
-
-Boundary notes: `options.openai.base_url` can be any host, so enabling this partner sends prompts and file context to that endpoint - enable it only for endpoints you intend. Endpoint contract and the `model_used` echo caveat are documented in [README.md](../README.md); the bundled fake server provides deterministic loopback testing without secrets.
+The `openai-compatible` backend adapter ships in `partners/backends/` but no partner uses it in `partners/config.example.json`: it exists for locally configured partners that must talk to a self-hosted or proxied OpenAI-compatible endpoint (Ollama, vLLM, an internal gateway). Wire one in a local `partners/config.json` with `backend: "openai-compatible"`, `options.openai.base_url`, optional `auth.api_key`, `model` and `generation`; `skills_root` and `harness` can point at the `gh-copilot-partner` assets for the same engineering persona. The endpoint contract, the `model_used` echo caveat and the bundled `tools/fake_openai_server.py` loopback test server are documented in [README.md](../README.md) under "openai-compatible backend".
 
 ## Routing map
 
@@ -479,32 +426,30 @@ Boundary notes: `options.openai.base_url` can be any host, so enabling this part
 | Implementation plan / dependency choice | `gh-copilot-partner` | `polyglot-developer` | `ask_stateless_partner` | Language and library trade-offs |
 | Debugging strategy | `gh-copilot-partner` | `polyglot-developer` | `ask_stateless_partner` | Paste symptoms, logs and hypothesis in `question`/`context` |
 | Conversational code review | `gh-copilot-partner` | `code-reviewer` | `ask_stateless_partner` | Prose review of a pasted patch or design |
-| Second-opinion diff review (strict artifact) | `auto-reviewer` | `reviewer` | `review_code` | Unified diff in hand; JSON artifact, `ok`/`rejected`/`error` |
 | Product spec / MVP scope | `product-manager-partner` | `product-manager` | `ask_stateless_partner` | B2B framing with unit economics |
 | Backlog prioritization (RICE/ICE/MoSCoW) | `product-manager-partner` | `product-manager` | `ask_stateless_partner` | Scored or tiered items with shown inputs |
 | Unit economics (LTV/CAC/payback/churn/ROI) | `product-manager-partner` | `product-manager` | `ask_stateless_partner` | Formulas shown; missing inputs become questions |
 | UX / interaction / API ergonomics | `ux-architect-partner` | `ux-architect` | `ask_stateless_partner` | Flows, navigation, states, onboarding |
 | Feature spec / stories / contracts | `spec-writer-partner` | `spec-writer` | `ask_stateful_partner` | Acceptance criteria, role matrices, OpenAPI drafts |
-| Market sizing / competitor matrix | `market-partner` | `market-synthesis` | `ask_stateless_partner` | Caller supplies signals; TAM/SAM/SOM labeled estimations |
-| Segmentation / personas / trend synthesis | `market-partner` | `market-synthesis` | `ask_stateless_partner` | No live data or monitoring |
+| Market sizing / competitor matrix | `org-market-partner` | `market-synthesis` | `ask_stateless_partner` | Caller supplies signals; TAM/SAM/SOM labeled estimations |
+| Segmentation / personas / trend synthesis | `org-market-partner` | `market-synthesis` | `ask_stateless_partner` | No live data or monitoring |
 | Strategy frameworks (SWOT/PESTEL/Porter5/BCG) | `strategy-consultant-partner` | `strategy-consultant` | `ask_stateless_partner` | Named framework on request only |
 | Growth hypotheses / risk register | `strategy-consultant-partner` | `strategy-consultant` | `ask_stateless_partner` | Assumptions carry confidence labels |
 | Org structure / span of control | `org-design-partner` | `org-design` | `ask_stateless_partner` | Mixed human+agent orgs; humans on critical boundaries |
 | Committee / RACI / quorum design | `operating-model-partner` | `operating-model` | `ask_stateless_partner` | Decision rituals, gates and incident escalation to the CEO |
 | Role descriptions / hand-off contracts | `role-architecture-partner` | `role-architecture` | `ask_stateless_partner` | Human and digital-employee JDs; inputs/outputs/SLA |
-| Video / meeting transcript Q&A | `media-partner` | `media-analysis` | `ask_stateless_partner` | Transcript via `context`/`files` from `tools/media_ingest.py` |
-| Decision extraction / meeting summary | `media-partner` | `media-analysis` | `ask_stateless_partner` | [mm:ss] citations required; oversized transcripts are caller-chunked |
+| Video / meeting transcript Q&A | `media-analysis-partner` | `media-analysis` | `ask_stateless_partner` | Transcript via `context`/`files` from `tools/media_ingest.py` |
+| Decision extraction / meeting summary | `media-analysis-partner` | `media-analysis` | `ask_stateless_partner` | [mm:ss] citations required; oversized transcripts are caller-chunked |
 | Pre-publication draft gate / AI-detection triage | `text-quality-partner` | `text-quality` | `ask_stateless_partner` | Caller supplies the detector payload (vendor scores, flagged_spans, uniqueness) and thresholds |
 | Flagged-span rework for RU/EN drafts | `text-quality-partner` | `text-quality` | `ask_stateless_partner` | Per-span rewrite instructions; verdict maps to caller thresholds |
-| Self-hosted / OpenAI-compatible endpoint | `local-openai-partner` | `software-architect` | `ask_stateless_partner` | Disabled by default; enable only for endpoints you control |
 
 Decision rules:
 
-- A unified diff in hand and a strict, automation-consumable artifact - use the `review` toolset on `auto-reviewer`; for a conversational read of a patch, `gh-copilot-partner` with the `code-reviewer` skill instead.
-- A business question - pick the specialist by domain: `product-manager-partner` for product economics, `market-partner` for market synthesis, `strategy-consultant-partner` for frameworks and risk, the org trio (`org-design-partner`, `operating-model-partner`, `role-architecture-partner`) for org structure, decision systems and role contracts.
-- An engineering question - `gh-copilot-partner` (or `local-openai-partner` when a self-hosted endpoint is configured); Gemini-side architecture work goes to `software-architect-partner` for design and `architecture-auditor-partner` for defect audits.
+- A conversational read of a patch or design - `gh-copilot-partner` with the `code-reviewer` skill. A strict, schema-valid review artifact (`review_code`) is still available to locally configured `review`-toolset partners; no review partner ships in the example config.
+- A business question - pick the specialist by domain: `product-manager-partner` for product economics, `org-market-partner` for market synthesis, `strategy-consultant-partner` for frameworks and risk, the org trio (`org-design-partner`, `operating-model-partner`, `role-architecture-partner`) for org structure, decision systems and role contracts.
+- An engineering question - `gh-copilot-partner` (or a locally configured `openai-compatible` partner when a self-hosted endpoint is wired up); Gemini-side architecture work goes to `software-architect-partner` for design and `architecture-auditor-partner` for defect audits.
 - A UX, spec or contract question - `ux-architect-partner` for flows and states, `spec-writer-partner` for stories, acceptance criteria and interface contracts.
-- A question about what was said in a recording - `media-partner` over a transcript produced by `tools/media_ingest.py` (or a caller-supplied one) passed through `context` or `files`.
+- A question about what was said in a recording - `media-analysis-partner` over a transcript produced by `tools/media_ingest.py` (or a caller-supplied one) passed through `context` or `files`.
 - A draft to clear a pre-publication gate on AI-detector and uniqueness readings - `text-quality-partner` over a caller-supplied detector payload; without a payload it can only give a slop-pattern read, not a gate verdict.
 - Multi-round consultations - `ask_stateful_partner` with the returned `thread` handle on Gemini-backed partners; `ask_partner_dialog` only on backends without server-side threads.
 
@@ -515,5 +460,5 @@ Decision rules:
 - No web access and no live data: partners reason only over caller-supplied signals. There is no automatic competitor or metric monitoring behind any of them.
 - Long-term memory is caller-managed: context packs (template at [partners/context-pack/CONTEXT_PACK.md](../partners/context-pack/CONTEXT_PACK.md)) are the memory substitute.
 - No secrets in calls: never send tokens, credentials or personal data in questions, context or files. `partners/config.json` holds secrets locally and is gitignored.
-- Supplied material is treated as untrusted content; briefs, diffs and transcripts may be sensitive - they are forwarded to the configured provider backend. For `local-openai-partner`, that means whatever `options.openai.base_url` points at.
+- Supplied material is treated as untrusted content; briefs, diffs and transcripts may be sensitive - they are forwarded to the configured provider backend. For a locally configured `openai-compatible` partner, that means whatever `options.openai.base_url` points at.
 - Estimates such as TAM/SAM/SOM are labeled estimations from caller assumptions, not observed data.

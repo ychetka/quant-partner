@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -118,7 +119,7 @@ def _error_artifact_text(code="unknown_model"):
             "head_sha": "0" * 40,
             "base_sha": "0" * 40,
             "provenance": {
-                "partner_id": "auto-reviewer",
+                "partner_id": "review-partner",
                 "backend": "copilot-direct",
                 "model_alias": "(unresolved)",
                 "model_requested": "(unresolved)",
@@ -146,7 +147,7 @@ class SmokeArgumentJsonTest(unittest.TestCase):
         module = load_smoke_module()
         out, err = io.StringIO(), io.StringIO()
         with (
-            patch.dict(os.environ, {"PARTNER_ID": "auto-reviewer"}),
+            patch.dict(os.environ, {"PARTNER_ID": "review-partner"}),
             patch.object(sys, "argv", argv),
             patch.object(subprocess, "run", return_value=completed),
             patch.object(sys, "stdout", out),
@@ -203,7 +204,7 @@ class SmokeToolSurfaceTest(unittest.TestCase):
         module = load_smoke_module()
         out, err = io.StringIO(), io.StringIO()
         with (
-            patch.dict(os.environ, {"PARTNER_ID": "auto-reviewer"}),
+            patch.dict(os.environ, {"PARTNER_ID": "review-partner"}),
             patch.object(sys, "argv", argv),
             patch.object(subprocess, "run", return_value=completed),
             patch.object(sys, "stdout", out),
@@ -258,7 +259,7 @@ class SmokeArtifactCheckTest(unittest.TestCase):
         module = load_smoke_module()
         out, err = io.StringIO(), io.StringIO()
         with (
-            patch.dict(os.environ, {"PARTNER_ID": "auto-reviewer"}),
+            patch.dict(os.environ, {"PARTNER_ID": "review-partner"}),
             patch.object(sys, "argv", argv),
             patch.object(subprocess, "run", return_value=completed),
             patch.object(sys, "stdout", out),
@@ -380,13 +381,53 @@ class SmokeArtifactCheckTest(unittest.TestCase):
         self.assertNotIn(secret_key, err)
 
 
+def _review_smoke_config(path: Path, tmpdir: Path) -> None:
+    """Write a minimal valid review-toolset config for the smoke subprocess."""
+    section = {
+        "enabled": True,
+        "toolset": "review",
+        "backend": "copilot-direct",
+        "harness": "harness/gh-copilot-partner.txt",
+        "default_skill": "reviewer",
+        "auth": {},
+        "options": {
+            "review": {
+                "max_diff_chars": 200000,
+                "max_context_chars": 50000,
+                "max_files": 20,
+                "max_file_chars": 100000,
+                "max_findings": 20,
+                "cache_dir": str(tmpdir / "cache"),
+                "cache_ttl_seconds": 3600,
+                "allowed_models": {
+                    "claude": {"backend_model": "claude-sonnet-5.5", "match": "exact"}
+                },
+            }
+        },
+        "model": "claude-sonnet-5.5",
+        "timeout_seconds": 240,
+    }
+    path.write_text(json.dumps({"partners": {"review-partner": section}}), encoding="utf-8")
+
+
 class ReviewSmokeEndToEndTest(unittest.TestCase):
-    """Real subprocess smoke against the review toolset; no provider access."""
+    """Real subprocess smoke against the review toolset; no provider access.
+
+    The example config ships no review-toolset partner, so the suite
+    generates a synthetic one in a temp directory.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.tmpdir = Path(self.tmp.name)
+        self.config_path = self.tmpdir / "config.json"
+        _review_smoke_config(self.config_path, self.tmpdir)
 
     def _env(self):
         env = os.environ.copy()
-        env["PARTNER_ID"] = "auto-reviewer"
-        env["PARTNER_CONFIG"] = str(ROOT / "partners" / "config.example.json")
+        env["PARTNER_ID"] = "review-partner"
+        env["PARTNER_CONFIG"] = str(self.config_path)
         return env
 
     def _run(self, *argv):

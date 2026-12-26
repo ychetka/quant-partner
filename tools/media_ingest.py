@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Alexandr Varenic / ychetka.
 # SPDX-License-Identifier: MIT
-"""Offline media transcript ingest for the media-partner pipeline (issue #37).
+"""Offline media transcript ingest for the media-analysis-partner pipeline (issue #37).
 
 This script is NOT part of the MCP server: it runs offline and turns a
 media reference into a schema-validated ``transcript.json`` artifact
-that callers pass to ``media-partner`` through the ordinary ``context``
+that callers pass to ``media-analysis-partner`` through the ordinary ``context``
 or ``files`` arguments of the ask tools.
 
 Stage 1-6 scope implemented here:
@@ -1200,7 +1200,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="media_ingest",
         description=(
             "Offline media transcript ingest: emits schema-validated "
-            "transcript.json artifacts for media-partner."
+            "transcript.json artifacts for media-analysis-partner."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
