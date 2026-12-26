@@ -177,6 +177,15 @@ class GeminiBackend:
         exactly like the generateContent MAX_TOKENS loop. Note the
         Interactions API exposes no temperature control; ``temperature``
         in ``generation`` is ignored on this path.
+
+        Usage counters are summed across the ``continuation_token``
+        calls on the assumption that each response carries per-call
+        counters; if the provider ever returns cumulative counters on
+        continuation calls, the totals overcount. ``model_used`` falls
+        back to the response ``model`` field when ``modelVersion`` is
+        absent, and that field may simply echo the requested model, so
+        the ``model_match`` flag derived from it can be weaker evidence
+        on this path.
         """
         self._require_key()
         thinking_level = str(generation.get("thinking_level") or "high")
@@ -214,8 +223,12 @@ class GeminiBackend:
             model_used = (
                 model_used
                 or self._response_model(out)
+                # The ``model`` field may just echo the requested model,
+                # so it is weaker provenance than ``modelVersion``.
                 or (str(out.get("model") or "").removeprefix("models/") or None)
             )
+            # Per-call counters are summed; cumulative continuation
+            # counters would overcount (see docstring).
             for key, value in self._interaction_usage(out).items():
                 usage[key] = usage.get(key, 0) + value
             token = out.get("continuation_token")

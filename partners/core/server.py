@@ -791,7 +791,7 @@ class PartnerMCPServer:
                 "partner-scoped - continue the consultation with the partner "
                 "that opened it",
             )
-        return raw[len(prefix) :]
+        return raw[len(prefix) :].strip()
 
     def _complete_thread_ex(
         self, prompt: str, args: dict[str, Any], previous_interaction_id: str | None
@@ -855,7 +855,10 @@ class PartnerMCPServer:
         ``thread`` handle the caller can continue later. A ``thread``
         argument chains the turn onto that stored consultation; backends
         without server-side state serve threadless calls on the legacy
-        stateless path and reject threaded ones honestly.
+        stateless path and reject threaded ones honestly. Only chained
+        turns skip the fail-soft clarifying-questions instruction -
+        their stored history is itself grounding - while the first turn
+        of a consultation gets it normally.
         """
         cfg = self._cfg()
         previous_interaction_id = self._parse_thread(args)
@@ -863,7 +866,9 @@ class PartnerMCPServer:
         threaded_capable = callable(getattr(backend, "complete_thread", None))
         interaction_id = None
         if threaded_capable:
-            prompt = self._ask_messages(args, threaded=True)[0]["content"]
+            prompt = self._ask_messages(args, threaded=previous_interaction_id is not None)[0][
+                "content"
+            ]
             text, model_requested, model_used, interaction_id, skill = self._complete_thread_ex(
                 prompt, args, previous_interaction_id
             )

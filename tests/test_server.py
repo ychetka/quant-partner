@@ -385,6 +385,8 @@ class ServerTest(unittest.TestCase):
         self.assertIsNone(server._parse_thread({}))
         self.assertIsNone(server._parse_thread({"thread": "   "}))
         self.assertEqual(server._parse_thread({"thread": "gh-copilot-partner:int-1"}), "int-1")
+        # Whitespace around the id part is stripped before forwarding.
+        self.assertEqual(server._parse_thread({"thread": "gh-copilot-partner:  int-1 "}), "int-1")
         for raw in ("other-partner:xyz", "gh-copilot-partner:", "gh-copilot-partner"):
             with self.subTest(thread=raw):
                 with self.assertRaises(PartnerError) as ctx:
@@ -460,6 +462,32 @@ class ServerTest(unittest.TestCase):
         prompt = server._backend.calls[0]["prompt"]
         self.assertIn("q?", prompt)
         self.assertNotIn("## Missing grounding", prompt)
+
+    def test_first_threaded_call_keeps_ungrounded_instruction(self):
+        # Advisory toolset: a first-turn call (no ``thread``) with no
+        # grounding fields still gets the fail-soft clarifying-questions
+        # appendage even on a thread-capable backend - only a chained
+        # turn may skip it.
+        server = PartnerMCPServer("pm-partner")
+        server._backend = ThreadBackend(interaction_id="int-7")
+        server.call_tool("ask_partner_v2", {"question": "q?"})
+        prompt = server._backend.calls[0]["prompt"]
+        self.assertIn("q?", prompt)
+        self.assertIn("## Missing grounding", prompt)
+
+    def test_thread_handle_whitespace_in_id_forwards_stripped(self):
+        # A handle like "partner: int-42 " forwards the stripped id to
+        # the provider, not the leading/trailing whitespace.
+        server = PartnerMCPServer("gh-copilot-partner")
+        server._backend = ThreadBackend(interaction_id="int-9")
+        payload = json.loads(
+            server.call_tool(
+                "ask_partner_v2",
+                {"question": "q?", "thread": "gh-copilot-partner:  int-42  "},
+            )
+        )
+        self.assertEqual(payload["thread"], "gh-copilot-partner:int-9")
+        self.assertEqual(server._backend.calls[0]["previous_interaction_id"], "int-42")
 
     # -- dialog context ----------------------------------------------------------
 
