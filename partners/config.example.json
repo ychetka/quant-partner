@@ -32,96 +32,6 @@
       },
       "timeout_seconds": 240
     },
-    "gemini-product": {
-      "enabled": true,
-      "toolset": "product",
-      "backend": "gemini",
-      "harness": "harness/gemini-product.txt",
-      "default_skill": "product-manager",
-      "auth": {
-        "gemini_api_key": "GEMINI_API_KEY_HERE"
-      },
-      "options": {
-        "ipv4_only": true
-      },
-      "models": {
-        "default": "gemini-4-argon",
-        "utility": "gemini-3.5-flash",
-        "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
-        ]
-      },
-      "generation": {
-        "temperature": 0.4,
-        "max_tokens": 8192,
-        "thinking_level": "high",
-        "max_continuations": 8
-      },
-      "timeout_seconds": 240
-    },
-    "architect-partner": {
-      "enabled": true,
-      "toolset": "advisory",
-      "backend": "gemini",
-      "harness": "harness/architect-partner.txt",
-      "skills_root": "skills/architect-partner",
-      "default_skill": "software-architect",
-      "auth": {
-        "gemini_api_key": "GEMINI_API_KEY_HERE"
-      },
-      "options": {
-        "ipv4_only": true
-      },
-      "models": {
-        "default": "gemini-4-hydrogen",
-        "utility": "gemini-3.5-flash",
-        "fallback": [
-          "gemini-4-argon"
-        ]
-      },
-      "generation": {
-        "temperature": 0.2,
-        "max_tokens": 81920,
-        "thinking_level": "high",
-        "max_continuations": 8
-      },
-      "timeout_seconds": 2000
-    },
-    "code-reviewer": {
-      "enabled": true,
-      "toolset": "review",
-      "backend": "copilot-direct",
-      "harness": "harness/code-reviewer.txt",
-      "default_skill": "code-reviewer",
-      "skills_root": "skills/code-reviewer",
-      "auth": {
-        "github_oauth_token": "GITHUB_OAUTH_TOKEN_HERE"
-      },
-      "options": {
-        "review": {
-          "max_diff_chars": 200000,
-          "max_context_chars": 50000,
-          "max_files": 20,
-          "max_file_chars": 100000,
-          "max_findings": 20,
-          "cache_dir": ".cache/reviewer",
-          "cache_ttl_seconds": 86400,
-          "allowed_models": {
-            "claude": {
-              "backend_model": "claude-sonnet-5.5",
-              "match": "exact"
-            },
-            "gpt": {
-              "backend_model": "gpt-5.3-codex",
-              "match": "exact"
-            }
-          }
-        }
-      },
-      "model": "claude-sonnet-5.5",
-      "timeout_seconds": 240
-    },
     "auto-reviewer": {
       "enabled": true,
       "toolset": "review",
@@ -189,13 +99,13 @@
       },
       "timeout_seconds": 240
     },
-    "pm-partner": {
+    "software-architect-partner": {
       "enabled": true,
       "toolset": "advisory",
       "backend": "gemini",
-      "harness": "harness/pm-partner.txt",
-      "default_skill": "product-manager",
-      "skills_root": "skills/pm-partner",
+      "harness": "harness/software-architect-partner.txt",
+      "skills_root": "skills/software-architect-partner",
+      "default_skill": "software-architect",
       "auth": {
         "gemini_api_key": "GEMINI_API_KEY_HERE"
       },
@@ -203,11 +113,156 @@
         "ipv4_only": true
       },
       "models": {
-        "default": "gemini-4-argon",
+        "default": "gemini-4-hydrogen",
         "utility": "gemini-3.5-flash",
         "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
+          "gemini-4-neon",
+          "gemini-4-argon"
+        ]
+      },
+      "generation": {
+        "temperature": 0.2,
+        "max_tokens": 81920,
+        "thinking_level": "high",
+        "max_continuations": 8
+      },
+      "timeout_seconds": 2000
+    },
+    "architecture-auditor-partner": {
+      "enabled": true,
+      "toolset": "advisory",
+      "backend": "gemini",
+      "harness": "harness/architecture-auditor-partner.txt",
+      "skills_root": "skills/architecture-auditor-partner",
+      "default_skill": "architecture-auditor",
+      "auth": {
+        "gemini_api_key": "GEMINI_API_KEY_HERE"
+      },
+      "options": {
+        "ipv4_only": true
+      },
+      "models": {
+        "default": "gemini-4-hydrogen",
+        "utility": "gemini-3.5-flash",
+        "fallback": [
+          "gemini-4-neon",
+          "gemini-4-argon"
+        ]
+      },
+      "generation": {
+        "temperature": 0.2,
+        "max_tokens": 81920,
+        "thinking_level": "high",
+        "max_continuations": 8
+      },
+      "timeout_seconds": 2000
+    },
+    "product-manager-partner": {
+      "enabled": true,
+      "toolset": "advisory",
+      "backend": "gemini",
+      "harness": "harness/product-manager-partner.txt",
+      "default_skill": "product-manager",
+      "skills_root": "skills/product-manager-partner",
+      "auth": {
+        "gemini_api_key": "GEMINI_API_KEY_HERE"
+      },
+      "options": {
+        "ipv4_only": true
+      },
+      "models": {
+        "default": "gemini-4-hydrogen",
+        "utility": "gemini-3.5-flash",
+        "fallback": [
+          "gemini-4-neon",
+          "gemini-4-argon"
+        ]
+      },
+      "generation": {
+        "temperature": 0.2,
+        "max_tokens": 81920,
+        "thinking_level": "high",
+        "max_continuations": 8
+      },
+      "timeout_seconds": 600
+    },
+    "ux-architect-partner": {
+      "enabled": true,
+      "toolset": "advisory",
+      "backend": "gemini",
+      "harness": "harness/ux-architect-partner.txt",
+      "default_skill": "ux-architect",
+      "skills_root": "skills/ux-architect-partner",
+      "auth": {
+        "gemini_api_key": "GEMINI_API_KEY_HERE"
+      },
+      "options": {
+        "ipv4_only": true
+      },
+      "models": {
+        "default": "gemini-4-hydrogen",
+        "utility": "gemini-3.5-flash",
+        "fallback": [
+          "gemini-4-neon",
+          "gemini-4-argon"
+        ]
+      },
+      "generation": {
+        "temperature": 0.2,
+        "max_tokens": 81920,
+        "thinking_level": "high",
+        "max_continuations": 8
+      },
+      "timeout_seconds": 600
+    },
+    "spec-writer-partner": {
+      "enabled": true,
+      "toolset": "advisory",
+      "backend": "gemini",
+      "harness": "harness/spec-writer-partner.txt",
+      "default_skill": "spec-writer",
+      "skills_root": "skills/spec-writer-partner",
+      "auth": {
+        "gemini_api_key": "GEMINI_API_KEY_HERE"
+      },
+      "options": {
+        "ipv4_only": true
+      },
+      "models": {
+        "default": "gemini-4-hydrogen",
+        "utility": "gemini-3.5-flash",
+        "fallback": [
+          "gemini-4-neon",
+          "gemini-4-argon"
+        ]
+      },
+      "generation": {
+        "temperature": 0.2,
+        "max_tokens": 81920,
+        "thinking_level": "high",
+        "max_continuations": 8
+      },
+      "timeout_seconds": 600
+    },
+    "strategy-consultant-partner": {
+      "enabled": true,
+      "toolset": "advisory",
+      "backend": "gemini",
+      "harness": "harness/strategy-consultant-partner.txt",
+      "default_skill": "strategy-consultant",
+      "skills_root": "skills/strategy-consultant-partner",
+      "auth": {
+        "gemini_api_key": "GEMINI_API_KEY_HERE"
+      },
+      "options": {
+        "ipv4_only": true
+      },
+      "models": {
+        "default": "gemini-4-hydrogen",
+        "utility": "gemini-3.5-flash",
+        "fallback": [
+          "gemini-4-neon",
+          "gemini-4-argon"
         ]
       },
       "generation": {
@@ -232,11 +287,11 @@
         "ipv4_only": true
       },
       "models": {
-        "default": "gemini-4-argon",
+        "default": "gemini-4-hydrogen",
         "utility": "gemini-3.5-flash",
         "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
+          "gemini-4-neon",
+          "gemini-4-argon"
         ]
       },
       "generation": {
@@ -247,71 +302,13 @@
       },
       "timeout_seconds": 240
     },
-    "strategy-partner": {
-      "enabled": true,
-      "toolset": "advisory",
-      "backend": "gemini",
-      "harness": "harness/strategy-partner.txt",
-      "default_skill": "strategy-consultant",
-      "skills_root": "skills/strategy-partner",
-      "auth": {
-        "gemini_api_key": "GEMINI_API_KEY_HERE"
-      },
-      "options": {
-        "ipv4_only": true
-      },
-      "models": {
-        "default": "gemini-4-argon",
-        "utility": "gemini-3.5-flash",
-        "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
-        ]
-      },
-      "generation": {
-        "temperature": 0.4,
-        "max_tokens": 8192,
-        "thinking_level": "high",
-        "max_continuations": 8
-      },
-      "timeout_seconds": 240
-    },
-    "comms-partner": {
-      "enabled": true,
-      "toolset": "advisory",
-      "backend": "gemini",
-      "harness": "harness/comms-partner.txt",
-      "default_skill": "communication",
-      "skills_root": "skills/comms-partner",
-      "auth": {
-        "gemini_api_key": "GEMINI_API_KEY_HERE"
-      },
-      "options": {
-        "ipv4_only": true
-      },
-      "models": {
-        "default": "gemini-4-argon",
-        "utility": "gemini-3.5-flash",
-        "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
-        ]
-      },
-      "generation": {
-        "temperature": 0.4,
-        "max_tokens": 8192,
-        "thinking_level": "high",
-        "max_continuations": 8
-      },
-      "timeout_seconds": 240
-    },
-    "org-partner": {
+    "org-design-partner": {
       "enabled": true,
       "toolset": "advisory",
       "backend": "gemini",
       "harness": "harness/org-partner.txt",
       "default_skill": "org-design",
-      "skills_root": "skills/org-partner",
+      "skills_root": "skills/org-design-partner",
       "auth": {
         "gemini_api_key": "GEMINI_API_KEY_HERE"
       },
@@ -319,20 +316,78 @@
         "ipv4_only": true
       },
       "models": {
-        "default": "gemini-4-argon",
+        "default": "gemini-4-hydrogen",
         "utility": "gemini-3.5-flash",
         "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
+          "gemini-4-neon",
+          "gemini-4-argon"
         ]
       },
       "generation": {
-        "temperature": 0.4,
-        "max_tokens": 8192,
+        "temperature": 0.2,
+        "max_tokens": 81920,
         "thinking_level": "high",
         "max_continuations": 8
       },
-      "timeout_seconds": 240
+      "timeout_seconds": 600
+    },
+    "operating-model-partner": {
+      "enabled": true,
+      "toolset": "advisory",
+      "backend": "gemini",
+      "harness": "harness/org-partner.txt",
+      "default_skill": "operating-model",
+      "skills_root": "skills/operating-model-partner",
+      "auth": {
+        "gemini_api_key": "GEMINI_API_KEY_HERE"
+      },
+      "options": {
+        "ipv4_only": true
+      },
+      "models": {
+        "default": "gemini-4-hydrogen",
+        "utility": "gemini-3.5-flash",
+        "fallback": [
+          "gemini-4-neon",
+          "gemini-4-argon"
+        ]
+      },
+      "generation": {
+        "temperature": 0.2,
+        "max_tokens": 81920,
+        "thinking_level": "high",
+        "max_continuations": 8
+      },
+      "timeout_seconds": 600
+    },
+    "role-architecture-partner": {
+      "enabled": true,
+      "toolset": "advisory",
+      "backend": "gemini",
+      "harness": "harness/org-partner.txt",
+      "default_skill": "role-architecture",
+      "skills_root": "skills/role-architecture-partner",
+      "auth": {
+        "gemini_api_key": "GEMINI_API_KEY_HERE"
+      },
+      "options": {
+        "ipv4_only": true
+      },
+      "models": {
+        "default": "gemini-4-hydrogen",
+        "utility": "gemini-3.5-flash",
+        "fallback": [
+          "gemini-4-neon",
+          "gemini-4-argon"
+        ]
+      },
+      "generation": {
+        "temperature": 0.2,
+        "max_tokens": 81920,
+        "thinking_level": "high",
+        "max_continuations": 8
+      },
+      "timeout_seconds": 600
     },
     "media-partner": {
       "enabled": true,
@@ -348,11 +403,11 @@
         "ipv4_only": true
       },
       "models": {
-        "default": "gemini-4-argon",
+        "default": "gemini-4-hydrogen",
         "utility": "gemini-3.5-flash",
         "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
+          "gemini-4-neon",
+          "gemini-4-argon"
         ]
       },
       "generation": {
@@ -377,11 +432,11 @@
         "ipv4_only": true
       },
       "models": {
-        "default": "gemini-4-argon",
+        "default": "gemini-4-hydrogen",
         "utility": "gemini-3.5-flash",
         "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
+          "gemini-4-neon",
+          "gemini-4-argon"
         ]
       },
       "generation": {

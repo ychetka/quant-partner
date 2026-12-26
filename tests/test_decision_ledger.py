@@ -37,7 +37,7 @@ def _entry(**overrides):
     entry = {
         "decision_id": "d-001",
         "project": "quant-partner",
-        "partner": "strategy-partner",
+        "partner": "strategy-consultant-partner",
         "context_size": 128,
         "context_hash": VALID_HASH,
         "recommendation_summary": "prefer local ASR over hosted transcription",
@@ -226,7 +226,7 @@ class LedgerAppendReadTest(unittest.TestCase):
             first = _entry()
             second = _entry(
                 decision_id="d-002",
-                partner="comms-partner",
+                partner="org-design-partner",
                 orchestrator_action="rejected",
                 created_at="2026-11-09T09:00:00Z",
             )
@@ -359,7 +359,7 @@ class FieldParsingTest(unittest.TestCase):
             [
                 "decision_id=d-001",
                 "project=quant-partner",
-                "partner=strategy-partner",
+                "partner=strategy-consultant-partner",
                 "context_size=128",
                 f"context_hash={VALID_HASH}",
                 "recommendation_summary=prefer local ASR",
@@ -475,7 +475,7 @@ class CliTest(unittest.TestCase):
                 ledger,
                 _entry(
                     decision_id="d-002",
-                    partner="comms-partner",
+                    partner="org-design-partner",
                     orchestrator_action="modified",
                 ),
             )
@@ -483,9 +483,9 @@ class CliTest(unittest.TestCase):
             self.assertEqual(code, 0, err)
             rows = out.splitlines()
             self.assertEqual(len(rows), 2)
-            self.assertIn("strategy-partner", rows[0])
+            self.assertIn("strategy-consultant-partner", rows[0])
             self.assertIn("adopted", rows[0])
-            self.assertIn("comms-partner", rows[1])
+            self.assertIn("org-design-partner", rows[1])
             self.assertIn("modified", rows[1])
             self.assertIn("d-002", rows[1])
 

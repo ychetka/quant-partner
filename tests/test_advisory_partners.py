@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 import json
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -25,12 +26,53 @@ CONFIG_EXAMPLE = ROOT / "partners" / "config.example.json"
 PARTNERS_DOC = ROOT / "docs" / "PARTNERS.md"
 
 ADVISORY_PARTNERS = {
-    "pm-partner": {
-        "harness": "harness/pm-partner.txt",
+    "software-architect-partner": {
+        "harness": "harness/software-architect-partner.txt",
+        "default_skill": "software-architect",
+        "skills_root": "skills/software-architect-partner",
+        "skills": {"software-architect"},
+        "temperature": 0.2,
+        "timeout": 2000,
+    },
+    "architecture-auditor-partner": {
+        "harness": "harness/architecture-auditor-partner.txt",
+        "default_skill": "architecture-auditor",
+        "skills_root": "skills/architecture-auditor-partner",
+        "skills": {"architecture-auditor"},
+        "temperature": 0.2,
+        "timeout": 2000,
+    },
+    "product-manager-partner": {
+        "harness": "harness/product-manager-partner.txt",
         "default_skill": "product-manager",
-        "skills_root": "skills/pm-partner",
+        "skills_root": "skills/product-manager-partner",
         "skills": {"product-manager"},
+        "temperature": 0.2,
+        "timeout": 600,
+    },
+    "ux-architect-partner": {
+        "harness": "harness/ux-architect-partner.txt",
+        "default_skill": "ux-architect",
+        "skills_root": "skills/ux-architect-partner",
+        "skills": {"ux-architect"},
+        "temperature": 0.2,
+        "timeout": 600,
+    },
+    "spec-writer-partner": {
+        "harness": "harness/spec-writer-partner.txt",
+        "default_skill": "spec-writer",
+        "skills_root": "skills/spec-writer-partner",
+        "skills": {"spec-writer"},
+        "temperature": 0.2,
+        "timeout": 600,
+    },
+    "strategy-consultant-partner": {
+        "harness": "harness/strategy-consultant-partner.txt",
+        "default_skill": "strategy-consultant",
+        "skills_root": "skills/strategy-consultant-partner",
+        "skills": {"strategy-consultant"},
         "temperature": 0.4,
+        "timeout": 240,
     },
     "market-partner": {
         "harness": "harness/market-partner.txt",
@@ -38,27 +80,31 @@ ADVISORY_PARTNERS = {
         "skills_root": "skills/market-partner",
         "skills": {"market-synthesis"},
         "temperature": 0.3,
+        "timeout": 240,
     },
-    "strategy-partner": {
-        "harness": "harness/strategy-partner.txt",
-        "default_skill": "strategy-consultant",
-        "skills_root": "skills/strategy-partner",
-        "skills": {"strategy-consultant"},
-        "temperature": 0.4,
-    },
-    "comms-partner": {
-        "harness": "harness/comms-partner.txt",
-        "default_skill": "communication",
-        "skills_root": "skills/comms-partner",
-        "skills": {"communication", "retro-review"},
-        "temperature": 0.4,
-    },
-    "org-partner": {
+    "org-design-partner": {
         "harness": "harness/org-partner.txt",
         "default_skill": "org-design",
-        "skills_root": "skills/org-partner",
-        "skills": {"org-design", "operating-model", "role-architecture"},
-        "temperature": 0.4,
+        "skills_root": "skills/org-design-partner",
+        "skills": {"org-design"},
+        "temperature": 0.2,
+        "timeout": 600,
+    },
+    "operating-model-partner": {
+        "harness": "harness/org-partner.txt",
+        "default_skill": "operating-model",
+        "skills_root": "skills/operating-model-partner",
+        "skills": {"operating-model"},
+        "temperature": 0.2,
+        "timeout": 600,
+    },
+    "role-architecture-partner": {
+        "harness": "harness/org-partner.txt",
+        "default_skill": "role-architecture",
+        "skills_root": "skills/role-architecture-partner",
+        "skills": {"role-architecture"},
+        "temperature": 0.2,
+        "timeout": 600,
     },
     "media-partner": {
         "harness": "harness/media-partner.txt",
@@ -66,6 +112,7 @@ ADVISORY_PARTNERS = {
         "skills_root": "skills/media-partner",
         "skills": {"media-analysis"},
         "temperature": 0.3,
+        "timeout": 240,
     },
     "text-quality-partner": {
         "harness": "harness/text-quality-partner.txt",
@@ -73,6 +120,7 @@ ADVISORY_PARTNERS = {
         "skills_root": "skills/text-quality-partner",
         "skills": {"text-quality"},
         "temperature": 0.3,
+        "timeout": 240,
     },
 }
 
@@ -80,12 +128,14 @@ GENERIC_TOOLS = {
     "partner_info",
     "list_partner_models",
     "list_partner_skills",
-    "ask_partner",
-    "ask_partner_v2",
+    "ask_stateless_partner",
+    "ask_stateful_partner",
     "ask_partner_dialog",
 }
 
 FORBIDDEN_TOOLS = {
+    "ask_partner",
+    "ask_partner_v2",
     "ask_code_partner",
     "ask_code_partner_v2",
     "ask_code_partner_dialog",
@@ -118,11 +168,13 @@ class AdvisoryConfigTest(unittest.TestCase):
                 self.assertEqual(cfg.default_skill, spec["default_skill"])
                 self.assertTrue(cfg.harness_path.is_file())
                 self.assertEqual(cfg.harness_path, (ROOT / "partners" / spec["harness"]).resolve())
-                self.assertEqual(cfg.default_model(), "gemini-4-argon")
+                self.assertEqual(cfg.default_model(), "gemini-4-hydrogen")
                 self.assertEqual(cfg.default_model("utility"), "gemini-3.5-flash")
-                self.assertEqual(cfg.model_fallbacks(), ["gemini-3.8-flash", "gemini-3.5-flash"])
+                self.assertEqual(cfg.model_fallbacks(), ["gemini-4-neon", "gemini-4-argon"])
                 self.assertEqual(cfg.generation["temperature"], spec["temperature"])
-                self.assertEqual(cfg.timeout_seconds, 240)
+                self.assertEqual(cfg.generation["thinking_level"], "high")
+                self.assertEqual(cfg.generation["max_continuations"], 8)
+                self.assertEqual(cfg.timeout_seconds, spec["timeout"])
                 self.assertFalse(cfg.auth_configured())
 
     def test_default_skill_discovered_per_partner(self):
@@ -151,7 +203,7 @@ class AdvisoryToolSurfaceTest(unittest.TestCase):
 
     def test_generic_advisory_tools_exposed(self):
         # The advisory toolset advertises exactly the canonical surface:
-        # no code/product legacy aliases are added for these partners.
+        # the retired ask_partner/code/product tool names are gone.
         for partner_id in ADVISORY_PARTNERS:
             with self.subTest(partner=partner_id):
                 server = PartnerMCPServer(partner_id)
@@ -165,6 +217,8 @@ class AdvisoryToolSurfaceTest(unittest.TestCase):
             with self.subTest(partner=partner_id):
                 server = PartnerMCPServer(partner_id)
                 for name in (
+                    "ask_partner",
+                    "ask_partner_v2",
                     "ask_code_partner",
                     "ask_code_partner_v2",
                     "ask_code_partner_dialog",
@@ -201,7 +255,9 @@ class AdvisoryToolSurfaceTest(unittest.TestCase):
 
 class AdvisoryHarnessTest(unittest.TestCase):
     def _harness(self, partner_id):
-        return (ROOT / "partners" / "harness" / f"{partner_id}.txt").read_text(encoding="utf-8")
+        return (ROOT / "partners" / ADVISORY_PARTNERS[partner_id]["harness"]).read_text(
+            encoding="utf-8"
+        )
 
     def test_market_harness_honest_capability_clause(self):
         text = self._harness("market-partner").lower()
@@ -212,16 +268,8 @@ class AdvisoryHarnessTest(unittest.TestCase):
         self.assertIn("tam", text)
         self.assertIn("estimation", text)
 
-    def test_comms_harness_stateless_context_pack_clause(self):
-        text = self._harness("comms-partner").lower()
-        self.assertIn("stateless", text)
-        self.assertIn("context-pack", text)
-        self.assertIn("context", text)
-        self.assertIn("memory", text)
-        self.assertIn("socratic", text)
-
     def test_pm_harness_pm_clauses(self):
-        text = self._harness("pm-partner").lower()
+        text = self._harness("product-manager-partner").lower()
         for clause in (
             "value proposition canvas",
             "mvp",
@@ -237,7 +285,7 @@ class AdvisoryHarnessTest(unittest.TestCase):
             self.assertIn(clause, text)
 
     def test_strategy_harness_framework_clauses(self):
-        text = self._harness("strategy-partner").lower()
+        text = self._harness("strategy-consultant-partner").lower()
         for clause in (
             "swot",
             "pestel",
@@ -250,7 +298,8 @@ class AdvisoryHarnessTest(unittest.TestCase):
             self.assertIn(clause, text)
 
     def test_org_harness_org_design_clauses(self):
-        text = self._harness("org-partner").lower()
+        # Shared by the three org partners.
+        text = self._harness("org-design-partner").lower()
         for clause in (
             "digital employee",
             "span of control",
@@ -322,7 +371,11 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         for partner_id in ADVISORY_PARTNERS:
             with self.subTest(partner=partner_id):
                 tools = {tool["name"]: tool for tool in PartnerMCPServer(partner_id).tools()}
-                for name in ("ask_partner", "ask_partner_v2", "ask_partner_dialog"):
+                for name in (
+                    "ask_stateless_partner",
+                    "ask_stateful_partner",
+                    "ask_partner_dialog",
+                ):
                     with self.subTest(partner=partner_id, tool=name):
                         properties = tools[name]["inputSchema"]["properties"]
                         for field in GROUNDING_FIELDS:
@@ -341,12 +394,9 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
             if raw.get("enabled", True) and raw.get("toolset") != "advisory"
         }
         # The sweep must really cover every enabled non-advisory
-        # partner - one per code, product and review toolset. Disabled
-        # partners cannot be loaded, so they cannot be checked here.
-        self.assertEqual(
-            {"gh-copilot-partner", "gemini-product", "code-reviewer", "auto-reviewer"},
-            non_advisory,
-        )
+        # partner - one per code and review toolset. Disabled partners
+        # cannot be loaded, so they cannot be checked here.
+        self.assertEqual({"gh-copilot-partner", "auto-reviewer"}, non_advisory)
         for partner_id in sorted(non_advisory):
             for tool in PartnerMCPServer(partner_id).tools():
                 properties = tool["inputSchema"]["properties"]
@@ -408,7 +458,7 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
                 self.assertTrue(grounded(args))
 
     def test_composed_message_labeled_sections_in_stable_order(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         content = server._ask_messages(
             {
                 "question": "Which option?",
@@ -439,7 +489,7 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         self.assertNotIn("clarifying questions", content)
 
     def test_composed_message_omits_unsupplied_sections(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         content = server._ask_messages(
             {"question": "q?", "context": "ctx", "constraints": ["only one"]}
         )[0]["content"]
@@ -454,14 +504,14 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         self.assertNotIn("## Decision to make", blank)
 
     def test_ungrounded_ask_injects_clarifying_questions_instruction(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         content = server._ask_messages({"question": "q?"})[0]["content"]
         self.assertIn("## Missing grounding", content)
         self.assertIn("exactly 2-3 numbered clarifying questions", content)
         self.assertTrue(content.endswith("do not attempt to answer yet."))
 
     def test_grounded_ask_has_no_instruction(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         for field_args in (
             {"context": "ctx"},
             {"context_pack": "brief"},
@@ -478,7 +528,7 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         # Whitespace-only grounding values render no section, so the
         # call stays ungrounded and keeps the clarifying-questions
         # instruction appended.
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         for field_args in (
             {"context": "  "},
             {"options_considered": [" ", ""]},
@@ -500,7 +550,7 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
     def test_non_string_grounding_scalar_counts_as_grounded(self):
         # decision_to_make=5 renders a real section, so the call is
         # grounded: no clarifying-questions instruction is appended.
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         content = server._ask_messages({"question": "q?", "decision_to_make": 5})[0]["content"]
         self.assertIn("## Decision to make\n5", content)
         self.assertNotIn("## Missing grounding", content)
@@ -519,7 +569,7 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         self.assertEqual(content, "q?")
 
     def test_dialog_context_pack_joins_leading_context_turn(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         sent = server._dialog_messages(
             {
                 "messages": [{"role": "user", "text": "hi"}],
@@ -537,7 +587,7 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         self.assertEqual(sent[1], {"role": "user", "content": "hi"})
 
     def test_dialog_context_pack_alone_forms_leading_turn(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         sent = server._dialog_messages(
             {
                 "messages": [{"role": "user", "text": "hi"}],
@@ -548,7 +598,7 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         self.assertEqual(len(sent), 2)
 
     def test_dialog_grounding_fields_join_leading_turn(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         sent = server._dialog_messages(
             {
                 "messages": [{"role": "user", "text": "hi"}],
@@ -565,12 +615,12 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
         )
 
     def test_dialog_never_gets_ungrounded_instruction(self):
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         sent = server._dialog_messages({"messages": [{"role": "user", "text": "hi"}]})
         self.assertEqual(sent, [{"role": "user", "content": "hi"}])
 
     def test_non_advisory_dialog_ignores_grounding_fields(self):
-        server = PartnerMCPServer("gemini-product")
+        server = PartnerMCPServer("gh-copilot-partner")
         sent = server._dialog_messages(
             {
                 "messages": [{"role": "user", "text": "hi"}],
@@ -591,9 +641,11 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
 REVIEW_ONLY_TOOLS = ("review_code", "list_reviewer_models")
 
 ASK_TOOL_NAMES = (
+    "ask_stateless_partner",
+    "ask_stateful_partner",
+    "ask_partner_dialog",
     "ask_partner",
     "ask_partner_v2",
-    "ask_partner_dialog",
     "ask_code_partner",
     "ask_code_partner_v2",
     "ask_code_partner_dialog",
@@ -652,6 +704,11 @@ class PartnersDocTest(unittest.TestCase):
             if (directory / "manifest.json").exists()
         ]
 
+    def _mentions_tool(self, text, tool_name):
+        """Word-boundary match: 'ask_partner' must not match inside
+        'ask_partner_dialog', which is a different, still-advertised tool."""
+        return re.search(rf"(?<![\w]){re.escape(tool_name)}(?![\w])", text) is not None
+
     def _assert_not_advertised(self, section, tool_name):
         """Every mention of tool_name must be a negation, never an offer.
 
@@ -663,7 +720,7 @@ class PartnersDocTest(unittest.TestCase):
         """
         markers = ("no ", "not ", "lacks", "does not", "never", "without")
         for line in section.splitlines():
-            if tool_name not in line:
+            if not self._mentions_tool(line, tool_name):
                 continue
             lower = line.lower()
             self.assertTrue(
@@ -732,13 +789,13 @@ class PartnersDocTest(unittest.TestCase):
                 if raw.get("toolset") == "review":
                     for name in ASK_TOOL_NAMES:
                         with self.subTest(partner=partner_id, forbidden=name):
-                            self.assertNotIn(name, section)
+                            self.assertFalse(self._mentions_tool(section, name))
                     with self.subTest(partner=partner_id, forbidden="list_partner_models"):
                         self._assert_not_advertised(section, "list_partner_models")
                 else:
                     for name in REVIEW_ONLY_TOOLS:
                         with self.subTest(partner=partner_id, forbidden=name):
-                            self.assertNotIn(name, section)
+                            self.assertFalse(self._mentions_tool(section, name))
 
 
 if __name__ == "__main__":

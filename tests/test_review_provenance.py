@@ -143,7 +143,7 @@ class CheckModelUsedTest(unittest.TestCase):
 class BuildProvenanceTest(unittest.TestCase):
     def test_provenance_block_validates(self):
         provenance = build_provenance(
-            partner_id="code-reviewer",
+            partner_id="auto-reviewer",
             backend="copilot-direct",
             model_alias="claude",
             model_requested="claude-sonnet-5.5",
@@ -177,7 +177,7 @@ class BuildProvenanceTest(unittest.TestCase):
 
     def test_model_match_derived_not_accepted(self):
         provenance = build_provenance(
-            partner_id="code-reviewer",
+            partner_id="auto-reviewer",
             backend="copilot-direct",
             model_alias="claude",
             model_requested="claude-sonnet-5.5",

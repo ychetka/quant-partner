@@ -60,10 +60,10 @@ class ConfigTest(unittest.TestCase):
 
     def test_gemini_example_config(self):
         cfg = load_partner_config(
-            "gemini-product", ROOT / "partners" / "config.example.json", environ={}
+            "product-manager-partner", ROOT / "partners" / "config.example.json", environ={}
         )
         self.assertEqual(cfg.backend, "gemini")
-        self.assertEqual(cfg.default_model(), "gemini-4-argon")
+        self.assertEqual(cfg.default_model(), "gemini-4-hydrogen")
         self.assertEqual(cfg.default_model("utility"), "gemini-3.5-flash")
 
     def test_skills_and_prompt_composition(self):
@@ -237,7 +237,7 @@ class EnvOverrideTest(unittest.TestCase):
 
     def test_env_model_overrides_models_default(self):
         cfg = self._load(
-            "gemini-product",
+            "product-manager-partner",
             _partner_section(
                 models={
                     "default": "file-default",
@@ -245,7 +245,7 @@ class EnvOverrideTest(unittest.TestCase):
                     "fallback": ["file-fallback"],
                 }
             ),
-            {"QP_MODEL_GEMINI_PRODUCT": "env-model"},
+            {"QP_MODEL_PRODUCT_MANAGER_PARTNER": "env-model"},
         )
         self.assertEqual(cfg.model, "env-model")
         self.assertEqual(cfg.default_model(), "env-model")
@@ -254,7 +254,7 @@ class EnvOverrideTest(unittest.TestCase):
 
     def test_no_env_keeps_models_default(self):
         cfg = self._load(
-            "gemini-product",
+            "product-manager-partner",
             _partner_section(models={"default": "file-default", "utility": "file-utility"}),
             {},
         )
@@ -279,8 +279,8 @@ class EnvOverrideTest(unittest.TestCase):
             "gh-copilot-partner",
             _partner_section(auth={"api_key": "file-key"}),
             {
-                "QP_AUTH_GEMINI_PRODUCT_GEMINI_API_KEY": "env-key",
-                "QP_MODEL_GEMINI_PRODUCT": "env-model",
+                "QP_AUTH_PRODUCT_MANAGER_PARTNER_GEMINI_API_KEY": "env-key",
+                "QP_MODEL_PRODUCT_MANAGER_PARTNER": "env-model",
             },
         )
         self.assertNotIn("gemini_api_key", cfg.auth)

@@ -10,15 +10,18 @@ SPDX-License-Identifier: MIT
 One Python entrypoint runs multiple partner instances. Each instance has its own backend, base harness and pluggable skills:
 
 - `gh-copilot-partner` - code, architecture, stack, review and debugging consultations through direct GitHub Copilot API access.
-- `gemini-product` - product management, UX architecture, prioritization, release-note drafting and advisory spec compliance verification through the Gemini API.
-- `code-reviewer` - advisory second-opinion review of unified diffs with strict model provenance.
-- `auto-reviewer` - Gemini-backed instance of the same `review` toolset that powers the automated PR review workflow.
-- `pm-partner` - B2B product management advisory: Value Proposition Canvas, MVP scoping, backlog prioritization and unit economics (`advisory` toolset, Gemini API).
+- `software-architect-partner` - system and software architecture advisory: NFR-first design, trade-off analysis and ADRs on `gemini-4-hydrogen` (`advisory` toolset, Gemini API).
+- `architecture-auditor-partner` - paranoid pre-implementation audit of a supplied design or code snapshot: a numbered Blocker/Major/Minor defect registry, no fixes (`advisory` toolset, Gemini API).
+- `product-manager-partner` - B2B product management advisory: Value Proposition Canvas, MVP scoping, backlog prioritization and unit economics (`advisory` toolset, Gemini API).
+- `ux-architect-partner` - information architecture and UX advisory: interaction flows, navigation, states, forms and accessibility (`advisory` toolset, Gemini API).
+- `spec-writer-partner` - spec and contract drafting advisory: user stories, acceptance criteria, edge cases, role matrices and draft interface contracts (`advisory` toolset, Gemini API).
+- `strategy-consultant-partner` - strategy consulting advisory: named frameworks (SWOT/PESTEL/Porter's Five Forces/BCG), growth hypotheses and risk registers (`advisory` toolset, Gemini API).
 - `market-partner` - market analysis advisory: competitor matrices, segmentation and TAM/SAM/SOM estimation from caller-supplied signals (`advisory` toolset, Gemini API).
-- `strategy-partner` - strategy consulting advisory: named frameworks (SWOT/PESTEL/Porter's Five Forces/BCG), growth hypotheses and risk registers (`advisory` toolset, Gemini API).
-- `comms-partner` - communication advisory for long-running projects: adaptive tone, Socratic dialog and caller-managed context packs (`advisory` toolset, Gemini API).
-- `org-partner` - organizational design advisory for AI-native companies: org structures, span of control for mixed human+agent teams, committees/RACI/quorums and role/hand-off contracts (`advisory` toolset, Gemini API).
-- `openai-compatible` - optional generic backend for any OpenAI-compatible endpoint.
+- `org-design-partner` / `operating-model-partner` / `role-architecture-partner` - organizational design advisory for AI-native companies, split by concern: org structures and span of control, committees/RACI/quorums, and role/hand-off contracts (`advisory` toolset, Gemini API; all three share one org-design harness contract).
+- `media-partner` - transcript-analysis advisory for recorded meetings and talks (`advisory` toolset, Gemini API).
+- `text-quality-partner` - pre-publication draft gate triage over caller-supplied AI-detection and uniqueness readings (`advisory` toolset, Gemini API).
+- `auto-reviewer` - Gemini-backed advisory second-opinion review of unified diffs with strict model provenance (`review` toolset); powers the automated PR review workflow.
+- `local-openai-partner` - optional partner for any OpenAI-compatible endpoint, disabled by default.
 
 Further docs: [docs/PARTNERS.md](docs/PARTNERS.md) - per-partner usage, tool surfaces, examples and the orchestration routing map.
 
@@ -71,7 +74,7 @@ Edit `partners/config.json`. Secrets are intentionally stored in the local JSON 
 
 For `gh-copilot-partner`, `auth.github_oauth_token` must be an OAuth user token accepted by the GitHub Copilot auth flow (`gho_` or `ghu_` in typical flows). A generic GitHub token may not be sufficient: access depends on the OAuth app, token scopes and Copilot plan. The server exchanges it for a short-lived Copilot session token, discovers `api_base`, then calls `/models` and the supported completion endpoint.
 
-For `gemini-product`, `auth.gemini_api_key` is a Google AI Studio API key.
+For the Gemini-backed partners (`auto-reviewer` and every `advisory` partner), `auth.gemini_api_key` is a Google AI Studio API key.
 
 ### Environment overrides
 
@@ -83,7 +86,7 @@ Auth secrets and the primary model can also be supplied through partner-scoped e
 Exact examples:
 
 - `QP_AUTH_GH_COPILOT_PARTNER_GITHUB_OAUTH_TOKEN`
-- `QP_AUTH_GEMINI_PRODUCT_GEMINI_API_KEY`
+- `QP_AUTH_PRODUCT_MANAGER_PARTNER_GEMINI_API_KEY`
 - `QP_AUTH_LOCAL_OPENAI_PARTNER_API_KEY`
 - `QP_MODEL_GH_COPILOT_PARTNER`
 
@@ -107,11 +110,11 @@ Add two servers to your MCP client configuration, replacing the path placeholder
       },
       "disabled": false
     },
-    "gemini-product": {
+    "product-manager-partner": {
       "command": "python3",
       "args": ["<repo>/partners/mcp_partner.py"],
       "env": {
-        "PARTNER_ID": "gemini-product",
+        "PARTNER_ID": "product-manager-partner",
         "PARTNER_CONFIG": "<repo>/partners/config.json"
       },
       "disabled": false
@@ -128,41 +131,38 @@ Common tools:
 - `list_partner_models()` - provider models available to the configured account.
 - `list_partner_skills()` - installed skill packs.
 
-Ask tools (canonical names, advertised by every non-`review` toolset - `gh-copilot-partner`, `gemini-product`, `pm-partner`, `market-partner`, `strategy-partner`, `comms-partner`, `org-partner` and any other partner configured with a non-review toolset):
+Ask tools (advertised by every non-`review` toolset - `gh-copilot-partner`, `local-openai-partner` and every `advisory` partner):
 
-- `ask_partner(question, context?, files?, skill?, role?, model?)`
-- `ask_partner_v2(question, context?, files?, thread?, skill?, role?, model?)`
-- `ask_partner_dialog(messages, context?, skill?, role?, model?)`
+- `ask_stateless_partner(question, context?, files?, skill?, role?, model?)`
+- `ask_stateful_partner(question, context?, files?, thread?, skill?, role?, model?)`
+- `ask_partner_dialog(messages, context?, skill?, role?, model?)` - DEPRECATED: remains only for backends without server-side conversation threads (`copilot-direct`); prefer `ask_stateful_partner`.
 
 `advisory`-toolset partners additionally accept the optional grounding fields `decision_to_make`, `options_considered`, `constraints` and `context_pack` on all three ask tools - composed as labeled prompt sections, with a clarifying-questions fail-soft on ungrounded `ask_*` calls.
 
-The `code` toolset (`gh-copilot-partner`, `local-openai-partner`) and the `product` toolset (`gemini-product`) also advertise their historical names as legacy aliases of the canonical ask tools, with the same signatures:
+The historical tool names `ask_partner`, `ask_partner_v2`, `ask_code_partner*` and `ask_product_partner*` were removed: they fail as unknown tools.
 
-- `ask_code_partner`, `ask_code_partner_v2`, `ask_code_partner_dialog`
-- `ask_product_partner`, `ask_product_partner_v2`, `ask_product_partner_dialog`
+`ask_stateful_partner` accepts the same arguments as `ask_stateless_partner` plus an optional `thread` handle, and returns a structured JSON object instead of bare text: `{"partner_id", "skill", "model_requested", "model_used", "model_match", "thread", "text"}`. `model_requested` is the candidate model that produced the answer, `model_used` is the provider-reported served model (or `null` when the backend reports none), and `model_match` is `true`/`false`/`null` - `null` when `model_used` is absent. On backends with server-side conversation state (the `gemini` backend via the Interactions API) every `ask_stateful_partner` call runs on a stored provider thread: the response `thread` value is a rotating handle `<partner>:<interaction-id>` to pass back on the next call so follow-up turns send only the new question while the provider carries the history server-side (retention is provider-side). Handles are partner-scoped; on backends without server-side state, threadless calls stay stateless with `"thread": null` and passing `thread` fails `invalid_request`.
 
-The `*_v2` ask tools accept the same arguments as the base ask tools plus an optional `thread` handle, and return a structured JSON object instead of bare text: `{"partner_id", "skill", "model_requested", "model_used", "model_match", "thread", "text"}`. `model_requested` is the candidate model that produced the answer, `model_used` is the provider-reported served model (or `null` when the backend reports none), and `model_match` is `true`/`false`/`null` - `null` when `model_used` is absent. On backends with server-side conversation state (the `gemini` backend via the Interactions API) every `*_v2` call runs on a stored provider thread: the response `thread` value is a rotating handle `<partner>:<interaction-id>` to pass back on the next call so follow-up turns send only the new question while the provider carries the history server-side (retention is provider-side). Handles are partner-scoped; on backends without server-side state, threadless calls stay stateless with `"thread": null` and passing `thread` fails `invalid_request`.
-
-`code-reviewer` tools (`toolset: "review"`):
+`auto-reviewer` tools (`toolset: "review"`):
 
 - `list_reviewer_models()`
 - `review_code(head_sha, base_sha, diff, model, strict_model?, skill?, context?, files?, review_id?)`
 
-Dialog tools are stateless: pass the whole message history in each call. The optional `context` argument carries a caller-supplied context/context-pack brief and is sent as a leading user turn with a `## Context` section, inserted before the message history.
+Dialog calls are stateless: pass the whole message history in each call. The optional `context` argument carries a caller-supplied context/context-pack brief and is sent as a leading user turn with a `## Context` section, inserted before the message history.
 
 ## Advisory partners
 
-`pm-partner`, `market-partner`, `strategy-partner`, `comms-partner`, `org-partner`, `media-partner`, `text-quality-partner` and `architect-partner` are eight enabled-by-default Gemini-backed advisory instances sharing the generic `advisory` toolset. Each has its own harness contract and `skills_root`, so per-role skill packs can evolve without collisions. They answer through `ask_partner*` with prose, framework-style output rather than a strict artifact.
+`software-architect-partner`, `architecture-auditor-partner`, `product-manager-partner`, `ux-architect-partner`, `spec-writer-partner`, `strategy-consultant-partner`, `market-partner`, `org-design-partner`, `operating-model-partner`, `role-architecture-partner`, `media-partner` and `text-quality-partner` are enabled-by-default Gemini-backed advisory instances sharing the generic `advisory` toolset. Each partner owns exactly one skill pack under its own `skills_root`, so per-role packs evolve without collisions; the three org partners share the `harness/org-partner.txt` contract, and `local-openai-partner` shows the same shared-file precedent through `skills_root`/`harness`. They answer through `ask_stateless_partner` / `ask_stateful_partner` with prose, framework-style output rather than a strict artifact. All advisory partners run `models.default` `gemini-4-hydrogen` with `gemini-4-neon` and `gemini-4-argon` fallbacks, `thinking_level: "high"` and `max_continuations: 8`; the two architecture partners allow up to `timeout_seconds` 2000 for long design consultations.
 
 Capability boundaries:
 
-- The partners reason offline. There is no web access, no live market data, no automatic competitor monitoring and no "Big Data" feed behind any of them: outputs are frameworks and hypotheses synthesized from the signals the caller supplies in `question`, `context`, `files` and - on `ask_partner_v2` threads - the provider-side conversation history.
-- Long-term memory is caller-managed. `comms-partner` (and any partner) accepts a startup/project brief in the `context` field of each call and treats it as the memory substitute; the server never stores session state. A fill-in template lives at `partners/context-pack/CONTEXT_PACK.md`.
+- The partners reason offline. There is no web access, no live market data, no automatic competitor monitoring and no "Big Data" feed behind any of them: outputs are frameworks and hypotheses synthesized from the signals the caller supplies in `question`, `context`, `files` and - on `ask_stateful_partner` threads - the provider-side conversation history.
+- Long-term memory is caller-managed. Any partner accepts a startup/project brief in the `context` field of each call and treats it as the memory substitute; the server never stores session state beyond provider-side threads. A fill-in template lives at `partners/context-pack/CONTEXT_PACK.md`.
 - All outputs are advisory only: nothing is published, merged or executed, and estimates such as TAM/SAM/SOM are labeled estimations from caller assumptions, not observed data.
 
 ## Advisory code review
 
-The `code-reviewer` partner exposes a strict review toolset instead of the conversational `ask_*` tools.
+The `auto-reviewer` partner exposes a strict review toolset instead of the conversational `ask_*` tools.
 
 - `list_reviewer_models()` returns the allowlisted model aliases, their pinned backend model IDs and the configured input limits. It is metadata only and performs no provider access.
 - `review_code` runs one advisory second-opinion review and always returns a schema-valid JSON artifact (`status` is `ok`, `rejected` or `error`).
@@ -171,7 +171,7 @@ Required `review_code` arguments: `head_sha` and `base_sha` (40-hex SHAs echoed 
 
 With `strict_model` (default `true`) the call fails closed unless live model discovery confirms the pinned backend model and the provider-reported `model_used` matches it; the artifact `provenance` records `model_alias`, `model_requested`, `model_used`, `model_match` and `discovery_confirmed`. Setting `strict_model: false` downgrades a mismatch to a warning with `model_match: false`.
 
-The optional `skill` argument selects an installed review skill pack from `list_partner_skills`; when omitted, the configured `default_skill` is used. An unknown skill name fails closed with `status=error`, `invalid_request` before any provider access. The resolved skill name participates in the `idempotency_key` material, so identical inputs under different skills never share a cache entry. The `security-reviewer` pack installed under `skills/code-reviewer/` performs an advisory defensive security review of the supplied diff.
+The optional `skill` argument selects an installed review skill pack from `list_partner_skills`; when omitted, the configured `default_skill` (`reviewer`) is used. An unknown skill name fails closed with `status=error`, `invalid_request` before any provider access. The resolved skill name participates in the `idempotency_key` material, so identical inputs under different skills never share a cache entry.
 
 Optional `files` entries are bounded extra context: a repo-relative path string acts as a label only, while `{name, content}` objects attach inline text. All file contents are caller-supplied; the server never reads the filesystem.
 
@@ -181,7 +181,7 @@ When model output fails artifact validation, the service makes at most one bound
 
 ## Auto PR review
 
-The `auto_review` workflow (`.github/workflows/auto_review.yml`) posts an automated advisory review on every pull request (`opened`, `synchronize`, `reopened`). It runs the `auto-reviewer` partner instance - the same `review` toolset as `code-reviewer`, served by the Gemini backend on `gemini-3.5-flash`, so auto-review keeps working when Copilot quota is exhausted - through `tools/pr_review.py`, then publishes the result as a `github-actions[bot]` PR review via `GITHUB_TOKEN`.
+The `auto_review` workflow (`.github/workflows/auto_review.yml`) posts an automated advisory review on every pull request (`opened`, `synchronize`, `reopened`). It runs the `auto-reviewer` partner instance - the `review` toolset served by the Gemini backend on `gemini-3.5-flash` - through `tools/pr_review.py`, then publishes the result as a `github-actions[bot]` PR review via `GITHUB_TOKEN`.
 
 How to read the posted review:
 
@@ -219,7 +219,7 @@ python3 tools/fake_openai_server.py --port 4143
 
 Then point `options.openai.base_url` at `http://127.0.0.1:4143/v1`. The `openai-compat-smoke` job in the Protocol Smoke workflow exercises the full pipeline - config load, backend call, response parsing - against this fake endpoint in CI without secrets.
 
-`model_used` verdict: the backend reports the response-side `model` field exactly as the endpoint returned it. Whether that value proves served-model identity is endpoint-dependent - a proxy may echo the request `model` back or omit the field entirely - so strict `code-reviewer` provenance on this backend requires verifying that the specific endpoint does not merely echo. The fail-closed `strict_model` behavior still applies: a missing or mismatched `model_used` is never treated as confirmed.
+`model_used` verdict: the backend reports the response-side `model` field exactly as the endpoint returned it. Whether that value proves served-model identity is endpoint-dependent - a proxy may echo the request `model` back or omit the field entirely - so strict `review_code` provenance on this backend requires verifying that the specific endpoint does not merely echo. The fail-closed `strict_model` behavior still applies: a missing or mismatched `model_used` is never treated as confirmed.
 
 ## Media transcript ingest
 
@@ -345,7 +345,7 @@ Named errors (stderr `ERROR <code>: <message>`, exit 1): `chunking_error` (inval
 
 ## Decision ledger
 
-`tools/decision_ledger.py` is an offline, stdlib-only companion to the advisory partners. It keeps an append-only `decisions.jsonl` ledger recording which partner recommendations the orchestrator adopted, modified or rejected - the raw material a `comms-partner` `retro-review` call later works over. It is not part of the MCP server and never calls a provider.
+`tools/decision_ledger.py` is an offline, stdlib-only companion to the advisory partners. It keeps an append-only `decisions.jsonl` ledger recording which partner recommendations the orchestrator adopted, modified or rejected - the raw material a retrospective-review call later works over. It is not part of the MCP server and never calls a provider.
 
 Entry contract (`schema_version` 1, strict - unknown keys and type mismatches are rejected):
 
@@ -363,7 +363,7 @@ python3 tools/decision_ledger.py append --file entry.json
 # Append inline; values parse as JSON when possible, else stay raw strings
 python3 tools/decision_ledger.py append \
   --field decision_id=d-014 --field project=quant-partner \
-  --field partner=strategy-partner --field context_size=4210 \
+  --field partner=strategy-consultant-partner --field context_size=4210 \
   --field recommendation_summary='prefer local ASR over hosted transcription' \
   --field orchestrator_action=adopted --field created_at=2026-11-08T10:30:00Z \
   --field schema_version=1
@@ -394,9 +394,7 @@ Prompt composition order: base harness, skill prompt, then the caller's question
 
 Set `skills_root` in a partner config to share a skill directory across partner IDs. The example `local-openai-partner` reuses `skills/gh-copilot-partner`.
 
-The `code-reviewer` partner ships two packs: `code-reviewer` (default general review) and `security-reviewer` (advisory defensive security review: injection, authn/authz gaps, secret handling, unsafe deserialization, path traversal, SSRF, crypto misuse, weak randomness and supply-chain red flags). Select one per call through the `skill` argument of `review_code`.
-
-The `gemini-product` partner ships six packs: `product-manager` (default product framing), `prioritization`, `ux-architect`, `spec-compliance-verifier` (advisory spec/diff drift check returning a strict artifact), `release-manager` (advisory release-note and changelog drafting with semver signal classification) and `software-architect` (system design, architecture review and trade-off analysis; pinned to model `gemini-4-hydrogen` via manifest). Select one per call through the `skill` argument of the `ask_partner*` tools.
+Each advisory partner ships exactly one pack under its own `skills/<partner>/` directory - `software-architect`, `architecture-auditor`, `product-manager`, `ux-architect`, `spec-writer`, `strategy-consultant`, `market-synthesis`, `org-design`, `operating-model`, `role-architecture`, `media-analysis` and `text-quality` respectively - and the `auto-reviewer` ships the `reviewer` pack used by the automated PR review workflow.
 
 ## Error contract
 
@@ -460,9 +458,9 @@ python3 tools/mcp_smoke.py --call list_partner_skills
 Run a live call:
 
 ```bash
-PARTNER_ID=gemini-product \
+PARTNER_ID=product-manager-partner \
 PARTNER_CONFIG=partners/config.json \
-python3 tools/mcp_smoke.py --call ask_partner --question 'Say OK.'
+python3 tools/mcp_smoke.py --call ask_stateless_partner --question 'Say OK.'
 ```
 
 Live calls through provider-backed tools (`ask_*`, `list_partner_models`) require a local `partners/config.json` with real credentials and are intentionally not part of CI.

@@ -194,47 +194,13 @@ class PartnerMCPServer:
 
         Without a loaded config the real toolset is unknown, so the server
         falls back to ``code`` for partner ids containing ``copilot`` and
-        to ``product`` for every other id. The fallback keeps ``tools()``
+        to ``advisory`` for every other id. The fallback keeps ``tools()``
         and ``call_tool`` dispatching on a stable surface in degraded mode.
         """
         cfg = self._config
         if cfg:
             return cfg.toolset
-        return "code" if "copilot" in self.partner_id else "product"
-
-    def _legacy_ask_prefix(self) -> str | None:
-        """Legacy question-tool prefix of the current toolset.
-
-        Every non-review toolset answers on the canonical ``ask_partner*``
-        names. The ``code`` and ``product`` toolsets additionally keep
-        their historical ``ask_code_partner*`` / ``ask_product_partner*``
-        names callable as legacy aliases of the canonical tools; other
-        configured toolsets return ``None``.
-
-        The prefix follows ``_toolset()``, so when the config fails to
-        load it derives from the degraded partner-id fallback (``code``
-        for ids containing ``copilot``, ``product`` otherwise) instead of
-        returning ``None`` - the degraded ``tools()`` surface still
-        advertises the corresponding legacy aliases.
-        """
-        toolset = self._toolset()
-        if toolset == "code":
-            return "ask_code_partner"
-        if toolset == "product":
-            return "ask_product_partner"
-        return None
-
-    def _canonical_ask_name(self, name: str) -> str:
-        """Map a legacy ask alias of this toolset to its canonical name.
-
-        ``ask_code_partner_dialog`` on a ``code`` toolset becomes
-        ``ask_partner_dialog``; names outside this toolset's alias family
-        pass through unchanged and fail as unknown tools downstream.
-        """
-        legacy = self._legacy_ask_prefix()
-        if legacy and name.startswith(legacy):
-            return "ask_partner" + name[len(legacy) :]
-        return name
+        return "code" if "copilot" in self.partner_id else "advisory"
 
     @staticmethod
     def _string_arg(description: str) -> dict[str, str]:
@@ -384,7 +350,7 @@ class PartnerMCPServer:
             "role": self._string_arg("Optional named model role from config.models"),
         }
         # Grounding contract fields exist only on the advisory toolset;
-        # code/product/review keep the plain ask surface unchanged.
+        # every other non-review toolset keeps the plain ask surface.
         advisory_properties = (
             self._advisory_grounding_properties() if self._toolset() == "advisory" else {}
         )
@@ -445,7 +411,7 @@ class PartnerMCPServer:
                 **ask_schema["properties"],
                 "thread": self._string_arg(
                     "Server-side conversation thread handle returned by a previous "
-                    "ask_partner_v2 call (format '<partner>:<interaction-id>'). "
+                    "ask_stateful_partner call (format '<partner>:<interaction-id>'). "
                     "Pass it back to continue the same consultation: the provider "
                     "carries the history server-side, so follow-up turns send only "
                     "the new question. Omit to open a new consultation; the "
@@ -456,13 +422,13 @@ class PartnerMCPServer:
         }
         ask_tools = [
             (
-                "ask_partner",
+                "ask_stateless_partner",
                 "Ask this partner a single stateless question. Pass enough context; "
                 "there is no memory between calls.",
                 ask_schema,
             ),
             (
-                "ask_partner_v2",
+                "ask_stateful_partner",
                 "Ask this partner and return a JSON object with the answer text "
                 "plus model provenance (model_requested, model_used, model_match) "
                 "and a server-side thread handle. Multi-round consultations: pass "
@@ -474,8 +440,10 @@ class PartnerMCPServer:
             ),
             (
                 "ask_partner_dialog",
-                "Continue a partner dialog with message history "
-                "[{role:'user'|'assistant'|'model', text:'...'}].",
+                "DEPRECATED: remains only for backends without server-side "
+                "conversation threads (copilot-direct); prefer "
+                "ask_stateful_partner. Continue a partner dialog with message "
+                "history [{role:'user'|'assistant'|'model', text:'...'}].",
                 dialog_schema,
             ),
         ]
@@ -501,16 +469,6 @@ class PartnerMCPServer:
         ]
         for name, description, schema in ask_tools:
             tools.append({"name": name, "description": description, "inputSchema": schema})
-        legacy = self._legacy_ask_prefix()
-        if legacy:
-            for name, description, schema in ask_tools:
-                tools.append(
-                    {
-                        "name": legacy + name[len("ask_partner") :],
-                        "description": f"{description} Legacy alias of {name}.",
-                        "inputSchema": schema,
-                    }
-                )
         return tools
 
     def _partner_info(self) -> str:
@@ -688,7 +646,7 @@ class PartnerMCPServer:
         ``model_used`` is provider-reported via ``complete_ex`` when the
         backend exposes it and stays ``None`` for plain ``complete``
         backends. Candidate order and the error break conditions match
-        the legacy ask loop exactly.
+        the stateless ask loop exactly.
         """
         cfg = self._cfg()
         backend = self._backend_instance()
@@ -854,7 +812,7 @@ class PartnerMCPServer:
         backend supports it, so even a single question returns a
         ``thread`` handle the caller can continue later. A ``thread``
         argument chains the turn onto that stored consultation; backends
-        without server-side state serve threadless calls on the legacy
+        without server-side state serve threadless calls on the plain
         stateless path and reject threaded ones honestly. Only chained
         turns skip the fail-soft clarifying-questions instruction -
         their stored history is itself grounding - while the first turn
@@ -1058,11 +1016,10 @@ class PartnerMCPServer:
         if name == "list_partner_models":
             models = self._backend_instance().list_models()
             return "\n".join(models) if models else "No models returned by backend."
-        canonical = self._canonical_ask_name(name)
-        if canonical == "ask_partner":
+        if name == "ask_stateless_partner":
             return self._ask(arguments)
-        if canonical == "ask_partner_v2":
+        if name == "ask_stateful_partner":
             return self._ask_v2(arguments)
-        if canonical == "ask_partner_dialog":
+        if name == "ask_partner_dialog":
             return self._dialog(arguments)
         raise PartnerError("invalid_request", f"unknown tool: {name}")

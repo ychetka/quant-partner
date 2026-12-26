@@ -120,112 +120,49 @@ class ServerTest(unittest.TestCase):
         self.assertIn("partner_info", names)
         self.assertIn("list_partner_models", names)
         self.assertIn("list_partner_skills", names)
-        # Canonical names first, then the code toolset's legacy aliases.
+        # Canonical names only: the retired ask_partner/code/product
+        # tool names are gone from every toolset.
         ask_names = [tool["name"] for tool in tools if tool["name"].startswith("ask_")]
         self.assertEqual(
             ask_names,
             [
-                "ask_partner",
-                "ask_partner_v2",
+                "ask_stateless_partner",
+                "ask_stateful_partner",
                 "ask_partner_dialog",
-                "ask_code_partner",
-                "ask_code_partner_v2",
-                "ask_code_partner_dialog",
             ],
         )
 
-    def test_product_tools(self):
-        server = PartnerMCPServer("gemini-product")
-        tools = server.tools()
-        ask_names = [tool["name"] for tool in tools if tool["name"].startswith("ask_")]
-        self.assertEqual(
-            ask_names,
-            [
-                "ask_partner",
-                "ask_partner_v2",
-                "ask_partner_dialog",
-                "ask_product_partner",
-                "ask_product_partner_v2",
-                "ask_product_partner_dialog",
-            ],
-        )
-
-    def test_legacy_alias_descriptions_are_marked(self):
+    def test_dialog_tool_description_is_marked_deprecated(self):
         server = PartnerMCPServer("gh-copilot-partner")
         tools = {tool["name"]: tool for tool in server.tools()}
-        for alias, canonical in (
-            ("ask_code_partner", "ask_partner"),
-            ("ask_code_partner_v2", "ask_partner_v2"),
-            ("ask_code_partner_dialog", "ask_partner_dialog"),
-        ):
-            with self.subTest(alias=alias):
-                self.assertTrue(
-                    tools[alias]["description"].endswith(f"Legacy alias of {canonical}."),
-                    tools[alias]["description"],
-                )
-                self.assertEqual(tools[alias]["inputSchema"], tools[canonical]["inputSchema"])
-
-    def test_legacy_alias_dispatches_like_canonical(self):
-        server = PartnerMCPServer("gh-copilot-partner")
-        server._backend = ExBackend(text="answer text")
-        args = {"question": "q?"}
-        self.assertEqual(
-            server.call_tool("ask_code_partner", args),
-            server.call_tool("ask_partner", args),
-        )
-        self.assertEqual(
-            json.loads(server.call_tool("ask_code_partner_v2", args)),
-            json.loads(server.call_tool("ask_partner_v2", args)),
-        )
-        dialog_args = {"messages": [{"role": "user", "text": "hi"}]}
-        self.assertEqual(
-            server.call_tool("ask_code_partner_dialog", dialog_args),
-            server.call_tool("ask_partner_dialog", dialog_args),
+        self.assertTrue(
+            tools["ask_partner_dialog"]["description"].startswith("DEPRECATED:"),
+            tools["ask_partner_dialog"]["description"],
         )
 
-    def test_product_legacy_alias_dispatches_like_canonical(self):
-        server = PartnerMCPServer("gemini-product")
-        server._backend = ExBackend(text="answer text")
-        args = {"question": "q?"}
-        self.assertEqual(
-            server.call_tool("ask_product_partner", args),
-            server.call_tool("ask_partner", args),
+    def test_retired_ask_names_rejected_as_unknown(self):
+        retired = (
+            "ask_partner",
+            "ask_partner_v2",
+            "ask_code_partner",
+            "ask_code_partner_v2",
+            "ask_code_partner_dialog",
+            "ask_product_partner",
+            "ask_product_partner_v2",
+            "ask_product_partner_dialog",
         )
-        self.assertEqual(
-            json.loads(server.call_tool("ask_product_partner_v2", args)),
-            json.loads(server.call_tool("ask_partner_v2", args)),
-        )
-        dialog_args = {"messages": [{"role": "user", "text": "hi"}]}
-        self.assertEqual(
-            server.call_tool("ask_product_partner_dialog", dialog_args),
-            server.call_tool("ask_partner_dialog", dialog_args),
-        )
-
-    def test_foreign_toolset_alias_rejected(self):
-        foreign_aliases = {
-            "gh-copilot-partner": (
-                "ask_product_partner",
-                "ask_product_partner_v2",
-                "ask_product_partner_dialog",
-            ),
-            "gemini-product": (
-                "ask_code_partner",
-                "ask_code_partner_v2",
-                "ask_code_partner_dialog",
-            ),
-        }
-        for partner_id, aliases in foreign_aliases.items():
-            for foreign in aliases:
+        for partner_id in ("gh-copilot-partner", "product-manager-partner"):
+            for name in retired:
                 args = (
                     {"messages": [{"role": "user", "text": "hi"}]}
-                    if foreign.endswith("_dialog")
+                    if name.endswith("_dialog")
                     else {"question": "q?"}
                 )
-                with self.subTest(partner=partner_id, foreign=foreign):
+                with self.subTest(partner=partner_id, retired=name):
                     server = PartnerMCPServer(partner_id)
                     server._backend = ExBackend()
                     with self.assertRaises(PartnerError) as ctx:
-                        server.call_tool(foreign, args)
+                        server.call_tool(name, args)
                     self.assertEqual(ctx.exception.code, "invalid_request")
                     self.assertIn("unknown tool", ctx.exception.message)
                     self.assertEqual(server._backend.calls, [])
@@ -239,26 +176,27 @@ class ServerTest(unittest.TestCase):
         self.assertIn("polyglot-developer", info["installed_skills"])
 
     def test_list_skills(self):
-        server = PartnerMCPServer("gemini-product")
+        server = PartnerMCPServer("product-manager-partner")
         text = server.call_tool("list_partner_skills", {})
         self.assertIn("product-manager", text)
-        self.assertIn("ux-architect", text)
 
     def test_missing_question_is_human_error(self):
         server = PartnerMCPServer("gh-copilot-partner")
         with self.assertRaises(PartnerError) as ctx:
-            server.call_tool("ask_code_partner", {})
+            server.call_tool("ask_stateless_partner", {})
         self.assertEqual(ctx.exception.code, "invalid_request")
 
-    def test_explicit_role_beats_skill_model(self):
-        server = PartnerMCPServer("gemini-product")
+    def test_explicit_role_selects_named_model(self):
+        server = PartnerMCPServer("product-manager-partner")
         cfg = server._cfg()
-        skill = load_skill(cfg, "prioritization")
+        skill = load_skill(cfg, "product-manager")
         models = server._candidate_models(cfg, skill, {"role": "default"})
-        self.assertEqual(models[0], "gemini-4-argon")
+        self.assertEqual(models[0], "gemini-4-hydrogen")
+        utility = server._candidate_models(cfg, skill, {"role": "utility"})
+        self.assertEqual(utility[0], "gemini-3.5-flash")
 
     def test_unknown_role_is_invalid_request(self):
-        server = PartnerMCPServer("gemini-product")
+        server = PartnerMCPServer("product-manager-partner")
         cfg = server._cfg()
         skill = load_skill(cfg, "product-manager")
         with self.assertRaises(PartnerError) as ctx:
@@ -271,38 +209,34 @@ class ServerTest(unittest.TestCase):
     # -- ask_v2 ----------------------------------------------------------------
 
     def test_ask_v2_tool_registered_with_extended_schema(self):
-        # The v2 schema is the base ask schema plus the server-side
-        # ``thread`` handle argument; the legacy alias shares it.
+        # The stateful schema is the stateless ask schema plus the
+        # server-side ``thread`` handle argument.
         server = PartnerMCPServer("gh-copilot-partner")
         tools = {tool["name"]: tool for tool in server.tools()}
-        self.assertIn("ask_partner_v2", tools)
-        self.assertIn("ask_code_partner_v2", tools)
-        v2_schema = tools["ask_partner_v2"]["inputSchema"]
+        self.assertIn("ask_stateful_partner", tools)
+        self.assertIn("ask_stateless_partner", tools)
+        v2_schema = tools["ask_stateful_partner"]["inputSchema"]
         self.assertEqual(v2_schema["required"], ["question"])
         self.assertEqual(v2_schema["type"], "object")
-        ask_properties = tools["ask_partner"]["inputSchema"]["properties"]
+        ask_properties = tools["ask_stateless_partner"]["inputSchema"]["properties"]
         self.assertEqual(
             {key: v2_schema["properties"][key] for key in ask_properties},
             ask_properties,
         )
         self.assertIn("thread", v2_schema["properties"])
         self.assertEqual(v2_schema["properties"]["thread"]["type"], "string")
-        self.assertEqual(
-            tools["ask_code_partner_v2"]["inputSchema"],
-            tools["ask_partner_v2"]["inputSchema"],
-        )
 
-    def test_product_ask_v2_registered(self):
-        server = PartnerMCPServer("gemini-product")
+    def test_advisory_ask_v2_registered(self):
+        server = PartnerMCPServer("product-manager-partner")
         names = {tool["name"] for tool in server.tools()}
-        self.assertIn("ask_partner_v2", names)
-        self.assertIn("ask_product_partner_v2", names)
-        self.assertNotIn("ask_code_partner_v2", names)
+        self.assertIn("ask_stateful_partner", names)
+        self.assertIn("ask_stateless_partner", names)
+        self.assertNotIn("ask_partner_v2", names)
 
     def test_ask_v2_reports_model_provenance(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(text="answer text", model_used="claude-sonnet-5")
-        payload = json.loads(server.call_tool("ask_code_partner_v2", {"question": "q?"}))
+        payload = json.loads(server.call_tool("ask_stateful_partner", {"question": "q?"}))
         self.assertEqual(payload["partner_id"], "gh-copilot-partner")
         self.assertEqual(payload["skill"], "software-architect")
         self.assertEqual(payload["model_requested"], "claude-sonnet-5")
@@ -314,7 +248,7 @@ class ServerTest(unittest.TestCase):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(model_used="custom-model")
         payload = json.loads(
-            server.call_tool("ask_code_partner_v2", {"question": "q?", "model": "custom-model"})
+            server.call_tool("ask_stateful_partner", {"question": "q?", "model": "custom-model"})
         )
         self.assertEqual(payload["model_requested"], "custom-model")
         self.assertEqual(payload["model_used"], "custom-model")
@@ -323,7 +257,7 @@ class ServerTest(unittest.TestCase):
     def test_ask_v2_model_used_mismatch_reports_false(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(model_used="other-model")
-        payload = json.loads(server.call_tool("ask_code_partner_v2", {"question": "q?"}))
+        payload = json.loads(server.call_tool("ask_stateful_partner", {"question": "q?"}))
         self.assertEqual(payload["model_requested"], "claude-sonnet-5")
         self.assertEqual(payload["model_used"], "other-model")
         self.assertIs(payload["model_match"], False)
@@ -331,7 +265,7 @@ class ServerTest(unittest.TestCase):
     def test_ask_v2_missing_model_used_is_null(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(model_used=None)
-        payload = json.loads(server.call_tool("ask_code_partner_v2", {"question": "q?"}))
+        payload = json.loads(server.call_tool("ask_stateful_partner", {"question": "q?"}))
         self.assertIsNone(payload["model_used"])
         self.assertIsNone(payload["model_match"])
         self.assertEqual(payload["text"], "answer text")
@@ -339,16 +273,16 @@ class ServerTest(unittest.TestCase):
     def test_ask_v2_plain_backend_without_complete_ex(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = PlainBackend()
-        payload = json.loads(server.call_tool("ask_code_partner_v2", {"question": "q?"}))
+        payload = json.loads(server.call_tool("ask_stateful_partner", {"question": "q?"}))
         self.assertEqual(payload["text"], "plain answer")
         self.assertEqual(payload["model_requested"], "claude-sonnet-5")
         self.assertIsNone(payload["model_used"])
         self.assertIsNone(payload["model_match"])
 
-    def test_generic_ask_v2_alias_dispatches(self):
+    def test_stateful_ask_dispatches(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend()
-        payload = json.loads(server.call_tool("ask_partner_v2", {"question": "q?"}))
+        payload = json.loads(server.call_tool("ask_stateful_partner", {"question": "q?"}))
         self.assertEqual(payload["partner_id"], "gh-copilot-partner")
         self.assertEqual(payload["text"], "answer text")
 
@@ -356,19 +290,19 @@ class ServerTest(unittest.TestCase):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend()
         with self.assertRaises(PartnerError) as ctx:
-            server.call_tool("ask_code_partner_v2", {})
+            server.call_tool("ask_stateful_partner", {})
         self.assertEqual(ctx.exception.code, "invalid_request")
         self.assertEqual(server._backend.calls, [])
 
-    def test_legacy_ask_and_dialog_output_unchanged(self):
+    def test_ask_and_dialog_output_unchanged(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(text="plain text answer")
         self.assertEqual(
-            server.call_tool("ask_code_partner", {"question": "q?"}), "plain text answer"
+            server.call_tool("ask_stateless_partner", {"question": "q?"}), "plain text answer"
         )
         self.assertEqual(
             server.call_tool(
-                "ask_code_partner_dialog",
+                "ask_partner_dialog",
                 {"messages": [{"role": "user", "text": "hi"}]},
             ),
             "plain text answer",
@@ -397,7 +331,7 @@ class ServerTest(unittest.TestCase):
     def test_ask_v2_returns_thread_handle_on_threaded_backend(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ThreadBackend(interaction_id="int-42", model_used="gemini-4-argon")
-        payload = json.loads(server.call_tool("ask_partner_v2", {"question": "q?"}))
+        payload = json.loads(server.call_tool("ask_stateful_partner", {"question": "q?"}))
         self.assertEqual(payload["thread"], "gh-copilot-partner:int-42")
         self.assertEqual(payload["text"], "threaded answer")
         self.assertEqual(payload["model_used"], "gemini-4-argon")
@@ -410,7 +344,7 @@ class ServerTest(unittest.TestCase):
         server._backend = ThreadBackend(interaction_id="int-43")
         payload = json.loads(
             server.call_tool(
-                "ask_partner_v2",
+                "ask_stateful_partner",
                 {"question": "follow-up?", "thread": "gh-copilot-partner:int-42"},
             )
         )
@@ -423,7 +357,7 @@ class ServerTest(unittest.TestCase):
         server._backend = ThreadBackend()
         with self.assertRaises(PartnerError) as ctx:
             server.call_tool(
-                "ask_partner_v2",
+                "ask_stateful_partner",
                 {"question": "q?", "thread": "other-partner:xyz"},
             )
         self.assertEqual(ctx.exception.code, "invalid_request")
@@ -435,7 +369,7 @@ class ServerTest(unittest.TestCase):
         server._backend = ExBackend()
         with self.assertRaises(PartnerError) as ctx:
             server.call_tool(
-                "ask_code_partner_v2",
+                "ask_stateful_partner",
                 {"question": "q?", "thread": "gh-copilot-partner:int-1"},
             )
         self.assertEqual(ctx.exception.code, "invalid_request")
@@ -444,7 +378,7 @@ class ServerTest(unittest.TestCase):
     def test_ask_v2_threadless_on_stateless_backend_still_works(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = PlainBackend()
-        payload = json.loads(server.call_tool("ask_partner_v2", {"question": "q?"}))
+        payload = json.loads(server.call_tool("ask_stateful_partner", {"question": "q?"}))
         self.assertEqual(payload["text"], "plain answer")
         self.assertIsNone(payload["thread"])
 
@@ -453,11 +387,11 @@ class ServerTest(unittest.TestCase):
         # server-side thread path must not get the clarifying-questions
         # appendage - the stored conversation history is itself
         # grounding, same doctrine as the dialog tools.
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         server._backend = ThreadBackend(interaction_id="int-7")
         server.call_tool(
-            "ask_partner_v2",
-            {"question": "q?", "thread": "pm-partner:int-6"},
+            "ask_stateful_partner",
+            {"question": "q?", "thread": "product-manager-partner:int-6"},
         )
         prompt = server._backend.calls[0]["prompt"]
         self.assertIn("q?", prompt)
@@ -468,9 +402,9 @@ class ServerTest(unittest.TestCase):
         # grounding fields still gets the fail-soft clarifying-questions
         # appendage even on a thread-capable backend - only a chained
         # turn may skip it.
-        server = PartnerMCPServer("pm-partner")
+        server = PartnerMCPServer("product-manager-partner")
         server._backend = ThreadBackend(interaction_id="int-7")
-        server.call_tool("ask_partner_v2", {"question": "q?"})
+        server.call_tool("ask_stateful_partner", {"question": "q?"})
         prompt = server._backend.calls[0]["prompt"]
         self.assertIn("q?", prompt)
         self.assertIn("## Missing grounding", prompt)
@@ -482,7 +416,7 @@ class ServerTest(unittest.TestCase):
         server._backend = ThreadBackend(interaction_id="int-9")
         payload = json.loads(
             server.call_tool(
-                "ask_partner_v2",
+                "ask_stateful_partner",
                 {"question": "q?", "thread": "gh-copilot-partner:  int-42  "},
             )
         )
@@ -503,7 +437,7 @@ class ServerTest(unittest.TestCase):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(text="answer")
         server.call_tool(
-            "ask_code_partner_dialog",
+            "ask_partner_dialog",
             {
                 "messages": [
                     {"role": "user", "text": "first"},
@@ -536,7 +470,7 @@ class ServerTest(unittest.TestCase):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(text="answer")
         server.call_tool(
-            "ask_code_partner_dialog",
+            "ask_partner_dialog",
             {
                 "messages": [
                     {"role": "assistant", "text": "earlier answer"},
@@ -565,7 +499,7 @@ class ServerTest(unittest.TestCase):
             {"messages": [{"role": "user", "text": "hi"}]},
             {"messages": [{"role": "user", "text": "hi"}], "context": ""},
         ):
-            server.call_tool("ask_code_partner_dialog", args)
+            server.call_tool("ask_partner_dialog", args)
         for sent in server._backend.sent_messages:
             self.assertEqual(sent, [{"role": "user", "content": "hi"}])
 
@@ -627,11 +561,13 @@ class ConfigReloadTest(unittest.TestCase):
 
     def test_reload_reflects_in_tools_dispatch(self):
         server = PartnerMCPServer("gh-copilot-partner")
-        _temp_config(self.path, toolset="product")
+        _temp_config(self.path, toolset="advisory")
         _bump_mtime(self.path)
-        names = {tool["name"] for tool in server.tools()}
-        self.assertIn("ask_product_partner", names)
-        self.assertNotIn("ask_code_partner", names)
+        tools = {tool["name"]: tool for tool in server.tools()}
+        self.assertIn(
+            "decision_to_make",
+            tools["ask_stateless_partner"]["inputSchema"]["properties"],
+        )
 
     def test_invalid_reload_keeps_previous_config_and_warns(self):
         server = PartnerMCPServer("gh-copilot-partner")
@@ -752,14 +688,14 @@ class RequestLogTest(unittest.TestCase):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend(text="answer text", model_used="served-model")
         result, error, records, raw = self._call_logged(
-            server, "ask_partner", {"question": "top secret question body"}
+            server, "ask_stateless_partner", {"question": "top secret question body"}
         )
         self.assertIsNone(error)
         self.assertEqual(result, "answer text")
         self.assertEqual(len(records), 1)
         record = records[0]
         self.assertEqual(record["partner_id"], "gh-copilot-partner")
-        self.assertEqual(record["tool"], "ask_partner")
+        self.assertEqual(record["tool"], "ask_stateless_partner")
         self.assertEqual(record["skill"], "software-architect")
         self.assertEqual(record["model_requested"], "claude-sonnet-5")
         self.assertEqual(record["model_used"], "served-model")
@@ -770,7 +706,7 @@ class RequestLogTest(unittest.TestCase):
     def test_partner_call_log_records_partner_error_code(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = ExBackend()
-        _, error, records, _ = self._call_logged(server, "ask_partner", {})
+        _, error, records, _ = self._call_logged(server, "ask_stateless_partner", {})
         self.assertIsInstance(error, PartnerError)
         assert isinstance(error, PartnerError)
         self.assertEqual(error.code, "invalid_request")
@@ -782,7 +718,9 @@ class RequestLogTest(unittest.TestCase):
     def test_partner_call_log_records_internal_error_outcome(self):
         server = PartnerMCPServer("gh-copilot-partner")
         server._backend = CrashOnceBackend()
-        _, error, records, _ = self._call_logged(server, "ask_partner", {"question": "q?"})
+        _, error, records, _ = self._call_logged(
+            server, "ask_stateless_partner", {"question": "q?"}
+        )
         self.assertIsInstance(error, RuntimeError)
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]["outcome"], "internal_error")
@@ -800,7 +738,7 @@ class RequestLogTest(unittest.TestCase):
                 server = PartnerMCPServer("gh-copilot-partner")
                 server._backend = ExBackend()
                 _, error, records, raw = self._call_logged(
-                    server, "ask_partner", {"question": "q?"}
+                    server, "ask_stateless_partner", {"question": "q?"}
                 )
         self.assertIsNone(error)
         self.assertEqual(len(records), 1)
@@ -815,7 +753,7 @@ class RequestLogTest(unittest.TestCase):
         message = {
             "jsonrpc": "2.0",
             "method": "tools/call",
-            "params": {"name": "ask_partner", "arguments": {"question": "q?"}},
+            "params": {"name": "ask_stateless_partner", "arguments": {"question": "q?"}},
         }
         with patch.object(sys, "stdout", stdout), patch.object(sys, "stderr", stderr):
             handle_message(server, dict(message, id="first"))
@@ -832,7 +770,7 @@ class RequestLogTest(unittest.TestCase):
         # event on stderr, keeping the whole stream JSONL.
         internal = [r for r in _json_records(stderr) if r.get("event") == "internal_error"]
         self.assertEqual(len(internal), 1)
-        self.assertEqual(internal[0]["tool"], "ask_partner")
+        self.assertEqual(internal[0]["tool"], "ask_stateless_partner")
         self.assertEqual(internal[0]["error_class"], "RuntimeError")
         # No non-JSON prose line may leak into the stderr stream.
         for line in stderr.getvalue().splitlines():
@@ -842,7 +780,7 @@ class RequestLogTest(unittest.TestCase):
     # -- review_code outcome mapping ------------------------------------------
 
     def test_review_code_error_artifact_logs_error_outcome(self):
-        server = PartnerMCPServer("code-reviewer")
+        server = PartnerMCPServer("auto-reviewer")
         result, error, records, _ = self._call_logged(server, "review_code", {})
         self.assertIsNone(error)
         assert result is not None
@@ -851,7 +789,7 @@ class RequestLogTest(unittest.TestCase):
         self.assertEqual(records[0]["outcome"], "error")
 
     def test_review_code_rejected_artifact_logs_rejected_outcome(self):
-        server = PartnerMCPServer("code-reviewer")
+        server = PartnerMCPServer("auto-reviewer")
         args = {
             "head_sha": "a" * 40,
             "base_sha": "b" * 40,
@@ -866,7 +804,7 @@ class RequestLogTest(unittest.TestCase):
         self.assertEqual(records[0]["outcome"], "rejected")
 
     def test_review_code_ok_artifact_logs_ok_outcome(self):
-        server = PartnerMCPServer("code-reviewer")
+        server = PartnerMCPServer("auto-reviewer")
         ok_text = json.dumps({"status": "ok", "findings": []})
         with patch.object(PartnerMCPServer, "_review_code", return_value=ok_text):
             _, error, records, _ = self._call_logged(server, "review_code", {})
@@ -875,7 +813,7 @@ class RequestLogTest(unittest.TestCase):
         self.assertEqual(records[0]["outcome"], "ok")
 
     def test_review_code_unparseable_result_logs_unknown_outcome(self):
-        server = PartnerMCPServer("code-reviewer")
+        server = PartnerMCPServer("auto-reviewer")
         with patch.object(PartnerMCPServer, "_review_code", return_value="not json"):
             result, error, records, _ = self._call_logged(server, "review_code", {})
         self.assertIsNone(error)
