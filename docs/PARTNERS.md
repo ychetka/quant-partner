@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 
 `quant-partner` is a small MCP bridge that lets an AI assistant consult specialized LLM partners through a consistent tool interface. One Python entrypoint (`partners/mcp_partner.py`) runs every partner instance; each instance combines a backend adapter, a base harness contract and pluggable skill packs. Configuration, secrets and the error contract are documented in [README.md](../README.md); this document describes what each partner is for, which tools it exposes and which partner to route a question to.
 
-Every partner is advisory, stateless and text-in/text-out. No partner writes code, merges pull requests, publishes comments or keeps memory between calls - the caller supplies all context on every call and decides what to do with the answer.
+Every partner is advisory and text-in/text-out. No partner writes code, merges pull requests or publishes comments. `ask_partner` and `ask_partner_dialog` are stateless - the caller supplies all context on every call; `ask_partner_v2` instead carries the consultation in a provider-side thread when the backend supports it and returns the rotating `thread` handle to continue with. The caller decides what to do with the answer.
 
 ## How to call a partner
 
@@ -25,7 +25,7 @@ The tool surface depends on the partner's configured `toolset`:
 - Any other configured `toolset` value routes to the same generic surface (the canonical `ask_partner*` tools, no aliases) but without the grounding fields - those are gated strictly on `toolset` being `advisory`.
 - `review` toolset (`code-reviewer`, `auto-reviewer`): `partner_info()`, `list_partner_skills()`, `list_reviewer_models()`, `review_code(head_sha, base_sha, diff, model, strict_model?, skill?, context?, files?, review_id?)` - the conversational `ask_*` tools are not exposed.
 
-The `*_v2` ask variants take the same arguments and return a JSON object `{"partner_id", "skill", "model_requested", "model_used", "model_match", "text"}` instead of bare text, exposing model provenance.
+The `*_v2` ask variants take the same arguments plus an optional `thread` handle and return a JSON object `{"partner_id", "skill", "model_requested", "model_used", "model_match", "thread", "text"}` instead of bare text, exposing model provenance. On backends with server-side conversation state (the `gemini` backend) every `*_v2` call runs on a stored provider thread and returns `"thread": "<partner>:<interaction-id>"`; pass that value back as the next call's `thread` argument to continue the consultation - the provider carries the history server-side, so follow-up turns send only the new question. Handles are partner-scoped: a thread minted by another partner is rejected. On backends without server-side state, threadless calls stay stateless with `"thread": null` and passing `thread` fails `invalid_request`.
 
 Context placement:
 
@@ -479,7 +479,7 @@ Boundary notes: the partner never computes AI-likelihood or uniqueness scores it
 ## Capability boundaries
 
 - Advisory only: no partner merges, publishes, executes or authorizes anything. The caller decides what reaches code or stakeholders.
-- Stateless: no server-side memory between calls; pass `question`, `context`, `files` and full `messages` history every time.
+- Stateless except `ask_partner_v2` threads: `ask_partner` and `ask_partner_dialog` keep no memory between calls - pass `question`, `context`, `files` and full `messages` history every time. `ask_partner_v2` carries conversation history in a provider-side thread on capable backends and returns the rotating `thread` handle to continue with; the server process itself stores nothing.
 - No web access and no live data: partners reason only over caller-supplied signals. There is no automatic competitor or metric monitoring behind any of them.
 - Long-term memory is caller-managed: context packs (template at [partners/context-pack/CONTEXT_PACK.md](../partners/context-pack/CONTEXT_PACK.md)) are the memory substitute.
 - No secrets in calls: never send tokens, credentials or personal data in questions, context or files. `partners/config.json` holds secrets locally and is gitignored.

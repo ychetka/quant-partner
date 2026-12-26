@@ -391,6 +391,162 @@ class BackendHttpTest(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "backend_error")
         self.assertIn("SAFETY", ctx.exception.to_text())
 
+    def test_gemini_complete_thread_posts_interactions_payload(self):
+        backend = GeminiBackend({"gemini_api_key": "secret"}, {"ipv4_only": False}, 10)
+        requests = []
+
+        def fake_post(url, payload, **kwargs):
+            requests.append((url, dict(payload)))
+            return {
+                "id": "int-1",
+                "status": "completed",
+                "model": "models/gemini-4-argon",
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [{"type": "text", "text": "answer"}],
+                    }
+                ],
+            }
+
+        with patch("backends.gemini.post_json", side_effect=fake_post):
+            result = backend.complete_thread(
+                "ping",
+                system_prompt="sys",
+                model="gemini-4-argon",
+                generation={"temperature": 0.9},
+            )
+        url, payload = requests[0]
+        self.assertTrue(url.endswith("/v1beta/interactions"))
+        self.assertIs(payload["store"], True)
+        self.assertEqual(payload["input"], "ping")
+        self.assertEqual(payload["system_instruction"], "sys")
+        # The Interactions API exposes no temperature control; the
+        # configured value must never leak into generation_config.
+        self.assertNotIn("temperature", payload["generation_config"])
+        self.assertEqual(payload["generation_config"]["thinking_level"], "high")
+        self.assertEqual(payload["generation_config"]["max_output_tokens"], 8192)
+        self.assertNotIn("previous_interaction_id", payload)
+        self.assertEqual(result.text, "answer")
+        self.assertEqual(result.interaction_id, "int-1")
+        self.assertEqual(result.model_used, "gemini-4-argon")
+
+    def test_gemini_complete_thread_chains_previous_interaction(self):
+        backend = GeminiBackend({"gemini_api_key": "secret"}, {"ipv4_only": False}, 10)
+        requests = []
+
+        def fake_post(url, payload, **kwargs):
+            requests.append(dict(payload))
+            return {
+                "id": "int-2",
+                "status": "completed",
+                "steps": [{"type": "model_output", "content": [{"type": "text", "text": "next"}]}],
+            }
+
+        with patch("backends.gemini.post_json", side_effect=fake_post):
+            result = backend.complete_thread(
+                "follow-up",
+                system_prompt="sys",
+                model="gemini-4-argon",
+                generation={},
+                previous_interaction_id="int-1",
+            )
+        payload = requests[0]
+        self.assertEqual(payload["previous_interaction_id"], "int-1")
+        # Only the new turn travels: history stays provider-side.
+        self.assertEqual(payload["input"], "follow-up")
+        self.assertNotIn("contents", payload)
+        self.assertEqual(result.interaction_id, "int-2")
+
+    def test_gemini_complete_thread_continuation_token_loop(self):
+        backend = GeminiBackend({"gemini_api_key": "secret"}, {"ipv4_only": False}, 10)
+        payloads = []
+        responses = iter(
+            [
+                {
+                    "id": "int-9",
+                    "status": "requires_continuation",
+                    "continuation_token": "tok-1",
+                    "steps": [
+                        {
+                            "type": "model_output",
+                            "content": [{"type": "text", "text": "first "}],
+                        }
+                    ],
+                    "usage": {
+                        "total_input_tokens": 10,
+                        "total_output_tokens": 20,
+                        "total_thought_tokens": 5,
+                        "total_cached_tokens": 3,
+                    },
+                },
+                {
+                    "status": "completed",
+                    "steps": [
+                        {
+                            "type": "model_output",
+                            "content": [{"type": "text", "text": "second"}],
+                        }
+                    ],
+                    "usage": {
+                        "total_input_tokens": 40,
+                        "total_output_tokens": 15,
+                        "total_thought_tokens": 7,
+                        "total_cached_tokens": 2,
+                    },
+                },
+            ]
+        )
+
+        def fake_post(url, payload, **kwargs):
+            payloads.append(dict(payload))
+            return next(responses)
+
+        with patch("backends.gemini.post_json", side_effect=fake_post):
+            result = backend.complete_thread(
+                "ping",
+                system_prompt="sys",
+                model="gemini-4-argon",
+                generation={},
+            )
+        self.assertEqual(result.text, "first second")
+        self.assertEqual(len(payloads), 2)
+        self.assertEqual(
+            payloads[1],
+            {"model": "gemini-4-argon", "store": True, "continuation_token": "tok-1"},
+        )
+        # The interaction id comes from the first response; usage is
+        # normalized and summed across continuation calls.
+        self.assertEqual(result.interaction_id, "int-9")
+        self.assertEqual(
+            result.usage,
+            {
+                "prompt_tokens": 50,
+                "candidates_tokens": 35,
+                "thoughts_tokens": 12,
+                "cached_tokens": 5,
+            },
+        )
+
+    def test_gemini_complete_thread_empty_text_is_backend_error(self):
+        backend = GeminiBackend({"gemini_api_key": "secret"}, {"ipv4_only": False}, 10)
+
+        def fake_post(url, payload, **kwargs):
+            return {"id": "int-1", "status": "failed", "steps": []}
+
+        with (
+            patch("backends.gemini.post_json", side_effect=fake_post),
+            self.assertRaises(PartnerError) as ctx,
+        ):
+            backend.complete_thread(
+                "ping",
+                system_prompt="sys",
+                model="gemini-4-argon",
+                generation={},
+            )
+        self.assertEqual(ctx.exception.code, "backend_error")
+        self.assertIn("failed", ctx.exception.to_text())
+
 
 class OpenAICompatibleLiveTest(unittest.TestCase):
     """Drive OpenAICompatibleBackend against the threaded fake endpoint."""

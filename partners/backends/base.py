@@ -23,11 +23,17 @@ class CompletionResult:
     "thoughts_tokens", "cached_tokens"}``; ``None`` means the response
     reported no usable usage data. It is never inferred from request or
     response text.
+
+    ``interaction_id`` is the provider-assigned handle of a server-side
+    stored conversation turn (Interactions API); ``None`` means the
+    response carries no thread state the caller can chain onto. It is
+    populated only by ``complete_thread`` backends.
     """
 
     text: str
     model_used: str | None = None
     usage: dict[str, int] | None = None
+    interaction_id: str | None = None
 
 
 class PartnerBackend(Protocol):
