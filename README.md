@@ -131,7 +131,7 @@ Common tools:
 Ask tools (canonical names, advertised by every non-`review` toolset - `gh-copilot-partner`, `gemini-product`, `pm-partner`, `market-partner`, `strategy-partner`, `comms-partner`, `org-partner` and any other partner configured with a non-review toolset):
 
 - `ask_partner(question, context?, files?, skill?, role?, model?)`
-- `ask_partner_v2(question, context?, files?, skill?, role?, model?)`
+- `ask_partner_v2(question, context?, files?, thread?, skill?, role?, model?)`
 - `ask_partner_dialog(messages, context?, skill?, role?, model?)`
 
 `advisory`-toolset partners additionally accept the optional grounding fields `decision_to_make`, `options_considered`, `constraints` and `context_pack` on all three ask tools - composed as labeled prompt sections, with a clarifying-questions fail-soft on ungrounded `ask_*` calls.
@@ -141,7 +141,7 @@ The `code` toolset (`gh-copilot-partner`, `local-openai-partner`) and the `produ
 - `ask_code_partner`, `ask_code_partner_v2`, `ask_code_partner_dialog`
 - `ask_product_partner`, `ask_product_partner_v2`, `ask_product_partner_dialog`
 
-The `*_v2` ask tools accept the same arguments as the base ask tools but return a structured JSON object instead of bare text: `{"partner_id", "skill", "model_requested", "model_used", "model_match", "text"}`. `model_requested` is the candidate model that produced the answer, `model_used` is the provider-reported served model (or `null` when the backend reports none), and `model_match` is `true`/`false`/`null` - `null` when `model_used` is absent.
+The `*_v2` ask tools accept the same arguments as the base ask tools plus an optional `thread` handle, and return a structured JSON object instead of bare text: `{"partner_id", "skill", "model_requested", "model_used", "model_match", "thread", "text"}`. `model_requested` is the candidate model that produced the answer, `model_used` is the provider-reported served model (or `null` when the backend reports none), and `model_match` is `true`/`false`/`null` - `null` when `model_used` is absent. On backends with server-side conversation state (the `gemini` backend via the Interactions API) every `*_v2` call runs on a stored provider thread: the response `thread` value is a rotating handle `<partner>:<interaction-id>` to pass back on the next call so follow-up turns send only the new question while the provider carries the history server-side (retention is provider-side). Handles are partner-scoped; on backends without server-side state, threadless calls stay stateless with `"thread": null` and passing `thread` fails `invalid_request`.
 
 `code-reviewer` tools (`toolset: "review"`):
 
@@ -156,7 +156,7 @@ Dialog tools are stateless: pass the whole message history in each call. The opt
 
 Capability boundaries:
 
-- The partners reason offline and statelessly. There is no web access, no live market data, no automatic competitor monitoring and no "Big Data" feed behind any of them: outputs are frameworks and hypotheses synthesized from the signals the caller supplies in `question`, `context` and `files`.
+- The partners reason offline. There is no web access, no live market data, no automatic competitor monitoring and no "Big Data" feed behind any of them: outputs are frameworks and hypotheses synthesized from the signals the caller supplies in `question`, `context`, `files` and - on `ask_partner_v2` threads - the provider-side conversation history.
 - Long-term memory is caller-managed. `comms-partner` (and any partner) accepts a startup/project brief in the `context` field of each call and treats it as the memory substitute; the server never stores session state. A fill-in template lives at `partners/context-pack/CONTEXT_PACK.md`.
 - All outputs are advisory only: nothing is published, merged or executed, and estimates such as TAM/SAM/SOM are labeled estimations from caller assumptions, not observed data.
 

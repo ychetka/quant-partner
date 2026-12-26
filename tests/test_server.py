@@ -69,6 +69,36 @@ class CrashOnceBackend:
         return self.text
 
 
+class ThreadBackend:
+    """Fake backend exposing complete_thread for server-side thread tests."""
+
+    def __init__(self, text="threaded answer", model_used=None, interaction_id="int-1"):
+        self.text = text
+        self.model_used = model_used
+        self.interaction_id = interaction_id
+        self.calls = []
+
+    def list_models(self, refresh=False):
+        return []
+
+    def complete_thread(
+        self, prompt, *, system_prompt, model, generation, previous_interaction_id=None
+    ):
+        self.calls.append(
+            {
+                "prompt": prompt,
+                "system_prompt": system_prompt,
+                "model": model,
+                "previous_interaction_id": previous_interaction_id,
+            }
+        )
+        return CompletionResult(
+            text=self.text,
+            model_used=self.model_used,
+            interaction_id=self.interaction_id,
+        )
+
+
 class ServerTest(unittest.TestCase):
     def setUp(self):
         # clear=True keeps stray QP_AUTH_*/QP_MODEL_* overrides from the
@@ -240,15 +270,23 @@ class ServerTest(unittest.TestCase):
 
     # -- ask_v2 ----------------------------------------------------------------
 
-    def test_ask_v2_tool_registered_with_same_schema(self):
+    def test_ask_v2_tool_registered_with_extended_schema(self):
+        # The v2 schema is the base ask schema plus the server-side
+        # ``thread`` handle argument; the legacy alias shares it.
         server = PartnerMCPServer("gh-copilot-partner")
         tools = {tool["name"]: tool for tool in server.tools()}
         self.assertIn("ask_partner_v2", tools)
         self.assertIn("ask_code_partner_v2", tools)
+        v2_schema = tools["ask_partner_v2"]["inputSchema"]
+        self.assertEqual(v2_schema["required"], ["question"])
+        self.assertEqual(v2_schema["type"], "object")
+        ask_properties = tools["ask_partner"]["inputSchema"]["properties"]
         self.assertEqual(
-            tools["ask_partner_v2"]["inputSchema"],
-            tools["ask_partner"]["inputSchema"],
+            {key: v2_schema["properties"][key] for key in ask_properties},
+            ask_properties,
         )
+        self.assertIn("thread", v2_schema["properties"])
+        self.assertEqual(v2_schema["properties"]["thread"]["type"], "string")
         self.assertEqual(
             tools["ask_code_partner_v2"]["inputSchema"],
             tools["ask_partner_v2"]["inputSchema"],
@@ -339,6 +377,117 @@ class ServerTest(unittest.TestCase):
             server._backend.sent_messages[1],
             [{"role": "user", "content": "hi"}],
         )
+
+    # -- ask_v2 server-side threads ------------------------------------------------
+
+    def test_parse_thread_accepts_only_bound_handles(self):
+        server = PartnerMCPServer("gh-copilot-partner")
+        self.assertIsNone(server._parse_thread({}))
+        self.assertIsNone(server._parse_thread({"thread": "   "}))
+        self.assertEqual(server._parse_thread({"thread": "gh-copilot-partner:int-1"}), "int-1")
+        # Whitespace around the id part is stripped before forwarding.
+        self.assertEqual(server._parse_thread({"thread": "gh-copilot-partner:  int-1 "}), "int-1")
+        for raw in ("other-partner:xyz", "gh-copilot-partner:", "gh-copilot-partner"):
+            with self.subTest(thread=raw):
+                with self.assertRaises(PartnerError) as ctx:
+                    server._parse_thread({"thread": raw})
+                self.assertEqual(ctx.exception.code, "invalid_request")
+                self.assertIn("not bound to this partner", ctx.exception.message)
+
+    def test_ask_v2_returns_thread_handle_on_threaded_backend(self):
+        server = PartnerMCPServer("gh-copilot-partner")
+        server._backend = ThreadBackend(interaction_id="int-42", model_used="gemini-4-argon")
+        payload = json.loads(server.call_tool("ask_partner_v2", {"question": "q?"}))
+        self.assertEqual(payload["thread"], "gh-copilot-partner:int-42")
+        self.assertEqual(payload["text"], "threaded answer")
+        self.assertEqual(payload["model_used"], "gemini-4-argon")
+        # A threadless call still opens a stored thread - the new
+        # turn chains onto no previous interaction.
+        self.assertIsNone(server._backend.calls[0]["previous_interaction_id"])
+
+    def test_ask_v2_thread_arg_chains_previous_interaction(self):
+        server = PartnerMCPServer("gh-copilot-partner")
+        server._backend = ThreadBackend(interaction_id="int-43")
+        payload = json.loads(
+            server.call_tool(
+                "ask_partner_v2",
+                {"question": "follow-up?", "thread": "gh-copilot-partner:int-42"},
+            )
+        )
+        self.assertEqual(payload["thread"], "gh-copilot-partner:int-43")
+        self.assertEqual(server._backend.calls[0]["previous_interaction_id"], "int-42")
+        self.assertIn("follow-up?", server._backend.calls[0]["prompt"])
+
+    def test_ask_v2_foreign_thread_handle_rejected_before_backend(self):
+        server = PartnerMCPServer("gh-copilot-partner")
+        server._backend = ThreadBackend()
+        with self.assertRaises(PartnerError) as ctx:
+            server.call_tool(
+                "ask_partner_v2",
+                {"question": "q?", "thread": "other-partner:xyz"},
+            )
+        self.assertEqual(ctx.exception.code, "invalid_request")
+        self.assertIn("not bound to this partner", ctx.exception.message)
+        self.assertEqual(server._backend.calls, [])
+
+    def test_ask_v2_thread_arg_rejected_on_stateless_backend(self):
+        server = PartnerMCPServer("gh-copilot-partner")
+        server._backend = ExBackend()
+        with self.assertRaises(PartnerError) as ctx:
+            server.call_tool(
+                "ask_code_partner_v2",
+                {"question": "q?", "thread": "gh-copilot-partner:int-1"},
+            )
+        self.assertEqual(ctx.exception.code, "invalid_request")
+        self.assertIn("server-side conversation state", ctx.exception.message)
+
+    def test_ask_v2_threadless_on_stateless_backend_still_works(self):
+        server = PartnerMCPServer("gh-copilot-partner")
+        server._backend = PlainBackend()
+        payload = json.loads(server.call_tool("ask_partner_v2", {"question": "q?"}))
+        self.assertEqual(payload["text"], "plain answer")
+        self.assertIsNone(payload["thread"])
+
+    def test_threaded_continuation_skips_ungrounded_instruction(self):
+        # Advisory toolset: a bare question routed through the
+        # server-side thread path must not get the clarifying-questions
+        # appendage - the stored conversation history is itself
+        # grounding, same doctrine as the dialog tools.
+        server = PartnerMCPServer("pm-partner")
+        server._backend = ThreadBackend(interaction_id="int-7")
+        server.call_tool(
+            "ask_partner_v2",
+            {"question": "q?", "thread": "pm-partner:int-6"},
+        )
+        prompt = server._backend.calls[0]["prompt"]
+        self.assertIn("q?", prompt)
+        self.assertNotIn("## Missing grounding", prompt)
+
+    def test_first_threaded_call_keeps_ungrounded_instruction(self):
+        # Advisory toolset: a first-turn call (no ``thread``) with no
+        # grounding fields still gets the fail-soft clarifying-questions
+        # appendage even on a thread-capable backend - only a chained
+        # turn may skip it.
+        server = PartnerMCPServer("pm-partner")
+        server._backend = ThreadBackend(interaction_id="int-7")
+        server.call_tool("ask_partner_v2", {"question": "q?"})
+        prompt = server._backend.calls[0]["prompt"]
+        self.assertIn("q?", prompt)
+        self.assertIn("## Missing grounding", prompt)
+
+    def test_thread_handle_whitespace_in_id_forwards_stripped(self):
+        # A handle like "partner: int-42 " forwards the stripped id to
+        # the provider, not the leading/trailing whitespace.
+        server = PartnerMCPServer("gh-copilot-partner")
+        server._backend = ThreadBackend(interaction_id="int-9")
+        payload = json.loads(
+            server.call_tool(
+                "ask_partner_v2",
+                {"question": "q?", "thread": "gh-copilot-partner:  int-42  "},
+            )
+        )
+        self.assertEqual(payload["thread"], "gh-copilot-partner:int-9")
+        self.assertEqual(server._backend.calls[0]["previous_interaction_id"], "int-42")
 
     # -- dialog context ----------------------------------------------------------
 

@@ -55,7 +55,8 @@
       "generation": {
         "temperature": 0.4,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -82,7 +83,8 @@
       "generation": {
         "temperature": 0.2,
         "max_tokens": 81920,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 2000
     },
@@ -160,7 +162,8 @@
       "generation": {
         "temperature": 0.1,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -210,7 +213,8 @@
       "generation": {
         "temperature": 0.4,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -238,7 +242,8 @@
       "generation": {
         "temperature": 0.3,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -266,7 +271,8 @@
       "generation": {
         "temperature": 0.4,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -294,7 +300,8 @@
       "generation": {
         "temperature": 0.4,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -322,7 +329,8 @@
       "generation": {
         "temperature": 0.4,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -350,7 +358,8 @@
       "generation": {
         "temperature": 0.3,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     },
@@ -378,7 +387,8 @@
       "generation": {
         "temperature": 0.3,
         "max_tokens": 8192,
-        "thinking_level": "high"
+        "thinking_level": "high",
+        "max_continuations": 8
       },
       "timeout_seconds": 240
     }

@@ -439,6 +439,21 @@ class PartnerMCPServer:
             },
             "required": ["messages"],
         }
+        ask_v2_schema = {
+            "type": "object",
+            "properties": {
+                **ask_schema["properties"],
+                "thread": self._string_arg(
+                    "Server-side conversation thread handle returned by a previous "
+                    "ask_partner_v2 call (format '<partner>:<interaction-id>'). "
+                    "Pass it back to continue the same consultation: the provider "
+                    "carries the history server-side, so follow-up turns send only "
+                    "the new question. Omit to open a new consultation; the "
+                    "response always carries the thread handle to continue with."
+                ),
+            },
+            "required": ["question"],
+        }
         ask_tools = [
             (
                 "ask_partner",
@@ -448,10 +463,14 @@ class PartnerMCPServer:
             ),
             (
                 "ask_partner_v2",
-                "Ask this partner a single stateless question like the base ask "
-                "tool, but return a JSON object with the answer text plus model "
-                "provenance (model_requested, model_used, model_match).",
-                ask_schema,
+                "Ask this partner and return a JSON object with the answer text "
+                "plus model provenance (model_requested, model_used, model_match) "
+                "and a server-side thread handle. Multi-round consultations: pass "
+                "the returned 'thread' value back in the next call's 'thread' "
+                "argument and the conversation history is carried server-side - "
+                "one consultation keeps one thread, a new consultation starts "
+                "without one.",
+                ask_v2_schema,
             ),
             (
                 "ask_partner_dialog",
@@ -725,8 +744,15 @@ class PartnerMCPServer:
     def _complete(self, messages: list[dict[str, str]], args: dict[str, Any]) -> str:
         return self._complete_ex(messages, args)[0]
 
-    def _ask_messages(self, args: dict[str, Any]) -> list[dict[str, str]]:
-        """Validated ``ask_*`` input rendered as one user message."""
+    def _ask_messages(
+        self, args: dict[str, Any], *, threaded: bool = False
+    ) -> list[dict[str, str]]:
+        """Validated ``ask_*`` input rendered as one user message.
+
+        ``threaded`` continuations skip the fail-soft clarifying-questions
+        instruction: the server-side conversation history is itself
+        grounding, same doctrine as the dialog tools.
+        """
         question = str(args.get("question") or "").strip()
         if not question:
             raise PartnerError("invalid_request", "question is required")
@@ -738,17 +764,124 @@ class PartnerMCPServer:
             content = self._question_content(question, context, files)
             return [{"role": "user", "content": content}]
         content = self._question_content(question, context, files, self._advisory_sections(args))
-        if not self._grounded(args):
+        if not threaded and not self._grounded(args):
             content += "\n\n" + _UNGROUNDED_INSTRUCTION
         return [{"role": "user", "content": content}]
 
     def _ask(self, args: dict[str, Any]) -> str:
         return self._complete(self._ask_messages(args), args)
 
-    def _ask_v2(self, args: dict[str, Any]) -> str:
-        """Structured ask answer: text plus honest model provenance."""
+    def _parse_thread(self, args: dict[str, Any]) -> str | None:
+        """Validated provider interaction id of the ``thread`` argument.
+
+        Thread handles are partner-bound: ``<partner_id>:<interaction_id>``.
+        A handle minted by another partner is rejected structurally -
+        chaining one partner's stored conversation onto a different
+        persona is a caller error, not a valid consultation. ``None``
+        means no thread was passed (a new consultation opens).
+        """
+        raw = str(args.get("thread") or "").strip()
+        if not raw:
+            return None
+        prefix = self.partner_id + ":"
+        if not raw.startswith(prefix) or not raw[len(prefix) :].strip():
+            raise PartnerError(
+                "invalid_request",
+                "thread handle is not bound to this partner; threads are "
+                "partner-scoped - continue the consultation with the partner "
+                "that opened it",
+            )
+        return raw[len(prefix) :].strip()
+
+    def _complete_thread_ex(
+        self, prompt: str, args: dict[str, Any], previous_interaction_id: str | None
+    ) -> tuple[str, str, str | None, str | None, Skill]:
+        """One threaded completion pass: text, provenance and the new interaction id.
+
+        Mirrors ``_complete_ex`` candidate ordering and break conditions,
+        but routes through the backend's server-side conversation path.
+        Backends without ``complete_thread`` fail honestly - there is no
+        client-side emulation of server-side state.
+        """
         cfg = self._cfg()
-        text, model_requested, model_used, skill = self._complete_ex(self._ask_messages(args), args)
+        backend = self._backend_instance()
+        complete_thread = getattr(backend, "complete_thread", None)
+        if not callable(complete_thread):
+            raise PartnerError(
+                "invalid_request",
+                f"threads require a backend with server-side conversation state; "
+                f"backend '{cfg.backend}' has none",
+            )
+        skill = load_skill(cfg, str(args.get("skill") or ""))
+        self._call_meta["skill"] = skill.name
+        system_prompt = compose_system_prompt(cfg, skill)
+        generation = dict(cfg.generation)
+        generation.update(skill.generation)
+        last_error: PartnerError | None = None
+        for model in self._candidate_models(cfg, skill, args):
+            try:
+                result = complete_thread(
+                    prompt,
+                    system_prompt=system_prompt,
+                    model=model,
+                    generation=generation,
+                    previous_interaction_id=previous_interaction_id,
+                )
+                text = getattr(result, "text", None)
+                if (
+                    not isinstance(result, CompletionResult)
+                    or not isinstance(text, str)
+                    or not text.strip()
+                ):
+                    raise PartnerError("backend_error", "backend returned an empty response")
+                model_used = getattr(result, "model_used", None)
+                served = model_used if isinstance(model_used, str) else None
+                interaction_id = getattr(result, "interaction_id", None)
+                self._call_meta.update({"model_requested": model, "model_used": served})
+                return text, model, served, interaction_id, skill
+            except PartnerError as e:
+                last_error = e
+                if e.code in ("unauthorized", "invalid_config", "invalid_request"):
+                    break
+        if last_error:
+            raise last_error
+        raise PartnerError("backend_error", "no model candidates configured")
+
+    def _ask_v2(self, args: dict[str, Any]) -> str:
+        """Structured ask answer: text, model provenance and thread handle.
+
+        Every call runs on the server-side conversation path when the
+        backend supports it, so even a single question returns a
+        ``thread`` handle the caller can continue later. A ``thread``
+        argument chains the turn onto that stored consultation; backends
+        without server-side state serve threadless calls on the legacy
+        stateless path and reject threaded ones honestly. Only chained
+        turns skip the fail-soft clarifying-questions instruction -
+        their stored history is itself grounding - while the first turn
+        of a consultation gets it normally.
+        """
+        cfg = self._cfg()
+        previous_interaction_id = self._parse_thread(args)
+        backend = self._backend_instance()
+        threaded_capable = callable(getattr(backend, "complete_thread", None))
+        interaction_id = None
+        if threaded_capable:
+            prompt = self._ask_messages(args, threaded=previous_interaction_id is not None)[0][
+                "content"
+            ]
+            text, model_requested, model_used, interaction_id, skill = self._complete_thread_ex(
+                prompt, args, previous_interaction_id
+            )
+        else:
+            if previous_interaction_id:
+                raise PartnerError(
+                    "invalid_request",
+                    f"threads require a backend with server-side conversation state; "
+                    f"backend '{cfg.backend}' has none",
+                )
+            text, model_requested, model_used, skill = self._complete_ex(
+                self._ask_messages(args), args
+            )
         model_used = model_used or None
         payload = {
             "partner_id": cfg.partner_id,
@@ -756,6 +889,7 @@ class PartnerMCPServer:
             "model_requested": model_requested,
             "model_used": model_used,
             "model_match": None if model_used is None else model_used == model_requested,
+            "thread": f"{cfg.partner_id}:{interaction_id}" if interaction_id else None,
             "text": text,
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
