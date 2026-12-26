@@ -155,6 +155,15 @@ class ReviewToolsetTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.tmpdir = Path(self.tmp.name)
+        # Self-contained review skills root: the retired code-reviewer
+        # pack set is reproduced here so skill-selection tests do not
+        # depend on a shipped partner directory.
+        self.skills_root_name = self._skills_root(
+            {
+                "code-reviewer": (skill_manifest(), "Code Reviewer"),
+                "security-reviewer": (skill_manifest(), "Security Reviewer"),
+            }
+        ).name
         self.config_path = self._write_config()
         self.env = patch.dict(os.environ, {"PARTNER_CONFIG": str(self.config_path)})
         self.env.start()
@@ -181,9 +190,9 @@ class ReviewToolsetTest(unittest.TestCase):
             "enabled": True,
             "toolset": "review",
             "backend": "copilot-direct",
-            "harness": "harness/code-reviewer.txt",
+            "harness": "harness/auto-reviewer.txt",
             "default_skill": "code-reviewer",
-            "skills_root": "skills/code-reviewer",
+            "skills_root": self.skills_root_name,
             "auth": {},
             "options": {"review": review},
             "model": "claude-sonnet-5.5",
@@ -192,7 +201,7 @@ class ReviewToolsetTest(unittest.TestCase):
         if partner_overrides:
             partner.update(partner_overrides)
         path = self.tmpdir / "config.json"
-        path.write_text(json.dumps({"partners": {"code-reviewer": partner}}), encoding="utf-8")
+        path.write_text(json.dumps({"partners": {"auto-reviewer": partner}}), encoding="utf-8")
         return path
 
     def _server(self, backend=None, partner_overrides=None, **review_overrides):
@@ -201,7 +210,7 @@ class ReviewToolsetTest(unittest.TestCase):
             self.env.stop()
             self.env = patch.dict(os.environ, {"PARTNER_CONFIG": str(self.config_path)})
             self.env.start()
-        server = PartnerMCPServer("code-reviewer")
+        server = PartnerMCPServer("auto-reviewer")
         if backend is not None:
             server._backend = backend
         return server
@@ -242,10 +251,11 @@ class ReviewToolsetTest(unittest.TestCase):
     def test_review_toolset_rejects_other_tools(self):
         server = self._server()
         for name in (
-            "ask_code_partner",
-            "ask_code_partner_v2",
+            "ask_stateless_partner",
+            "ask_stateful_partner",
+            "ask_partner_dialog",
             "ask_partner",
-            "ask_partner_v2",
+            "ask_code_partner",
             "list_partner_models",
         ):
             with self.subTest(name=name), self.assertRaises(PartnerError) as ctx:
@@ -256,7 +266,7 @@ class ReviewToolsetTest(unittest.TestCase):
         with patch.dict(
             os.environ, {"PARTNER_CONFIG": str(ROOT / "partners" / "config.example.json")}
         ):
-            server = PartnerMCPServer("code-reviewer")
+            server = PartnerMCPServer("auto-reviewer")
             names = {tool["name"] for tool in server.tools()}
         self.assertIn("review_code", names)
         self.assertNotIn("list_partner_models", names)
@@ -274,7 +284,7 @@ class ReviewToolsetTest(unittest.TestCase):
     def test_list_reviewer_models(self):
         server = self._server()
         data = json.loads(server.call_tool("list_reviewer_models", {}))
-        self.assertEqual(data["partner_id"], "code-reviewer")
+        self.assertEqual(data["partner_id"], "auto-reviewer")
         self.assertEqual(data["backend"], "copilot-direct")
         self.assertEqual(data["allowed_models"]["claude"]["backend_model"], "claude-sonnet-5.5")
         self.assertEqual(data["allowed_models"]["claude"]["match"], "exact")
@@ -969,7 +979,7 @@ class ReviewToolsetTest(unittest.TestCase):
     def test_missing_config_returns_artifact_not_exception(self):
         path = self.tmpdir / "missing.json"
         with patch.dict(os.environ, {"PARTNER_CONFIG": str(path)}):
-            server = PartnerMCPServer("code-reviewer")
+            server = PartnerMCPServer("auto-reviewer")
             artifact = json.loads(server.call_tool("review_code", valid_args()))
         self.assertEqual(artifact["status"], "error")
         self.assertFalse(validate(artifact))

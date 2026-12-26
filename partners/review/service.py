@@ -125,7 +125,7 @@ def _fallback_artifact(partner_id: str, backend: str) -> dict[str, Any]:
         "head_sha": "0" * 40,
         "base_sha": "0" * 40,
         "provenance": {
-            "partner_id": _safe_name(partner_id, "code-reviewer"),
+            "partner_id": _safe_name(partner_id, "auto-reviewer"),
             "backend": _safe_name(backend, "unknown"),
             "model_alias": "(unresolved)",
             "model_requested": "(unresolved)",
@@ -151,7 +151,7 @@ def failure_text(*, code: str, message: str, partner_id: str = "", backend: str 
     """Serialize an error artifact for failures before a service exists."""
     try:
         provenance = {
-            "partner_id": _safe_name(partner_id, "code-reviewer"),
+            "partner_id": _safe_name(partner_id, "auto-reviewer"),
             "backend": _safe_name(backend, "unknown"),
             "model_alias": "(unresolved)",
             "model_requested": "(unresolved)",

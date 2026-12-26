@@ -31,9 +31,9 @@ jobs:
       - name: Smoke tools/list over stdio
         run: >
           python3 tools/mcp_smoke.py --list
-          --expect-tool ask_partner
-          --expect-tool ask_code_partner
-          --expect-tool ask_code_partner_v2
+          --expect-tool ask_stateless_partner
+          --expect-tool ask_stateful_partner
+          --expect-tool ask_partner_dialog
       - name: Smoke partner_info call
         run: python3 tools/mcp_smoke.py --call partner_info
       - name: Smoke list_partner_skills call
@@ -42,7 +42,7 @@ jobs:
   review-protocol-smoke:
     runs-on: ubuntu-latest
     env:
-      PARTNER_ID: code-reviewer
+      PARTNER_ID: auto-reviewer
       PARTNER_CONFIG: partners/config.example.json
     steps:
       - name: Checkout
@@ -56,10 +56,9 @@ jobs:
           python3 tools/mcp_smoke.py --list
           --expect-tool review_code
           --expect-tool list_reviewer_models
-          --forbid-tool ask_code_partner
-          --forbid-tool ask_code_partner_v2
-          --forbid-tool ask_product_partner
-          --forbid-tool ask_product_partner_v2
+          --forbid-tool ask_stateless_partner
+          --forbid-tool ask_stateful_partner
+          --forbid-tool ask_partner_dialog
           --forbid-tool list_partner_models
       - name: Smoke list_reviewer_models call
         run: python3 tools/mcp_smoke.py --call list_reviewer_models
@@ -131,22 +130,21 @@ jobs:
       - name: Smoke tools/list over stdio
         run: >
           python3 tools/mcp_smoke.py --list
-          --expect-tool ask_partner
-          --expect-tool ask_code_partner
-          --expect-tool ask_code_partner_v2
+          --expect-tool ask_stateless_partner
+          --expect-tool ask_stateful_partner
+          --expect-tool ask_partner_dialog
           --expect-tool list_partner_models
           --forbid-tool review_code
-          --forbid-tool ask_product_partner
       - name: Smoke list_partner_models against fake endpoint
         run: python3 tools/mcp_smoke.py --call list_partner_models
-      - name: Smoke ask_code_partner end to end
+      - name: Smoke ask_stateless_partner end to end
         # The fake endpoint returns a deterministic answer, so the full
         # pipeline - config load, backend call, response parsing - runs
         # in CI without secrets or external network access.
         run: >
-          python3 tools/mcp_smoke.py --call ask_code_partner
+          python3 tools/mcp_smoke.py --call ask_stateless_partner
           --arguments-json '{"question":"ping"}'
-      - name: Smoke ask_code_partner_v2 end to end
+      - name: Smoke ask_stateful_partner end to end
         run: >
-          python3 tools/mcp_smoke.py --call ask_code_partner_v2
+          python3 tools/mcp_smoke.py --call ask_stateful_partner
           --arguments-json '{"question":"ping"}'

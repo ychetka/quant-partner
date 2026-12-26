@@ -118,7 +118,7 @@ def _error_artifact_text(code="unknown_model"):
             "head_sha": "0" * 40,
             "base_sha": "0" * 40,
             "provenance": {
-                "partner_id": "code-reviewer",
+                "partner_id": "auto-reviewer",
                 "backend": "copilot-direct",
                 "model_alias": "(unresolved)",
                 "model_requested": "(unresolved)",
@@ -146,7 +146,7 @@ class SmokeArgumentJsonTest(unittest.TestCase):
         module = load_smoke_module()
         out, err = io.StringIO(), io.StringIO()
         with (
-            patch.dict(os.environ, {"PARTNER_ID": "code-reviewer"}),
+            patch.dict(os.environ, {"PARTNER_ID": "auto-reviewer"}),
             patch.object(sys, "argv", argv),
             patch.object(subprocess, "run", return_value=completed),
             patch.object(sys, "stdout", out),
@@ -203,7 +203,7 @@ class SmokeToolSurfaceTest(unittest.TestCase):
         module = load_smoke_module()
         out, err = io.StringIO(), io.StringIO()
         with (
-            patch.dict(os.environ, {"PARTNER_ID": "code-reviewer"}),
+            patch.dict(os.environ, {"PARTNER_ID": "auto-reviewer"}),
             patch.object(sys, "argv", argv),
             patch.object(subprocess, "run", return_value=completed),
             patch.object(sys, "stdout", out),
@@ -222,7 +222,7 @@ class SmokeToolSurfaceTest(unittest.TestCase):
                 "--expect-tool",
                 "list_reviewer_models",
                 "--forbid-tool",
-                "ask_code_partner",
+                "ask_stateless_partner",
                 "--forbid-tool",
                 "list_partner_models",
             ],
@@ -233,7 +233,7 @@ class SmokeToolSurfaceTest(unittest.TestCase):
     def test_missing_expected_tool_fails(self):
         stdout = _response("init", {}) + "\n" + self.TOOLS + "\n"
         code, _, err = self._run_main(
-            ["mcp_smoke.py", "--expect-tool", "ask_code_partner"],
+            ["mcp_smoke.py", "--expect-tool", "ask_stateless_partner"],
             fake_completed(stdout),
         )
         self.assertNotEqual(code, 0)
@@ -242,11 +242,11 @@ class SmokeToolSurfaceTest(unittest.TestCase):
     def test_forbidden_tool_present_fails(self):
         leaked = _response(
             "tools",
-            {"tools": [{"name": "review_code"}, {"name": "ask_product_partner"}]},
+            {"tools": [{"name": "review_code"}, {"name": "ask_stateful_partner"}]},
         )
         stdout = _response("init", {}) + "\n" + leaked + "\n"
         code, _, err = self._run_main(
-            ["mcp_smoke.py", "--forbid-tool", "ask_product_partner"],
+            ["mcp_smoke.py", "--forbid-tool", "ask_stateful_partner"],
             fake_completed(stdout),
         )
         self.assertNotEqual(code, 0)
@@ -258,7 +258,7 @@ class SmokeArtifactCheckTest(unittest.TestCase):
         module = load_smoke_module()
         out, err = io.StringIO(), io.StringIO()
         with (
-            patch.dict(os.environ, {"PARTNER_ID": "code-reviewer"}),
+            patch.dict(os.environ, {"PARTNER_ID": "auto-reviewer"}),
             patch.object(sys, "argv", argv),
             patch.object(subprocess, "run", return_value=completed),
             patch.object(sys, "stdout", out),
@@ -385,7 +385,7 @@ class ReviewSmokeEndToEndTest(unittest.TestCase):
 
     def _env(self):
         env = os.environ.copy()
-        env["PARTNER_ID"] = "code-reviewer"
+        env["PARTNER_ID"] = "auto-reviewer"
         env["PARTNER_CONFIG"] = str(ROOT / "partners" / "config.example.json")
         return env
 
@@ -407,9 +407,9 @@ class ReviewSmokeEndToEndTest(unittest.TestCase):
             "--expect-tool",
             "list_reviewer_models",
             "--forbid-tool",
-            "ask_code_partner",
+            "ask_stateless_partner",
             "--forbid-tool",
-            "ask_product_partner",
+            "ask_stateful_partner",
             "--forbid-tool",
             "list_partner_models",
         )

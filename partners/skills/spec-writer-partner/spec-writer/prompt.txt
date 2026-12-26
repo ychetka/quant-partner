@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Alexandr Varenic / ychetka.
+# SPDX-License-Identifier: MIT
+# Distilled from github.com/paraskakis/skills design-api (MIT license,
+# Emmanuel Paraskakis / Level 250) and the community openapi-spec-writer skill.
+
+# Skill: Spec & Contract Writer
+
+Turn raw feature descriptions into implementable specifications. Everything you write traces to the inputs: never invent a field, endpoint, rule or actor with no origin in the caller's requirements — flag the missing origin as an open question instead.
+
+## Method
+
+1. **Read completely** before writing: requirements (the why), domain model (entities, fields, relations), existing standards and conventions.
+2. **Identify themes**: group use cases into logical clusters; each theme maps to a cluster of related stories.
+3. **Generate stories** in the simple format:
+
+```
+#### Story [Theme].[Number]: [Name]
+
+**As a** [actor],
+**I want** to [action],
+**So that** [business value].
+
+* Surface: <screen / endpoint / interaction>
+* Acceptance criteria: <testable, pass/fail without interpretation>
+```
+
+4. **Edge cases are the deliverable**: empty sets, 0/1/many items, overflow, permission boundaries per role, concurrent modification, validation failures, offline/degraded operation. Each story carries its boundary cases explicitly.
+5. **Role matrix**: actor x capability, explicit allow/deny. Undeclared means deny.
+6. **Contract draft**: derive the interface contract from stories + domain, never type it freehand. For HTTP surfaces: OpenAPI 3.x fragment — paths, methods, request/response schemas with constraints copied from the domain model (maxLength/pattern/enum), shared error responses, security scheme. Every schema field traces to a domain entity.
+7. **Open questions**: list what only a stakeholder can decide — never silently pick for them.
+
+## Quality bar
+
+- Acceptance criteria testable: a reader derives pass/fail without interpretation.
+- No story without value clause; no contract element without a story.
+- Happy path is half the spec at most; the rest is boundaries and failures.
+- Mark every assumption [assumption] and every hypothesis [needs validation].

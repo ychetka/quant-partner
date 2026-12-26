@@ -7,8 +7,8 @@ This script is NOT part of the MCP server: it maintains a local
 ``decisions.jsonl`` file that records, one JSON entry per line, which
 partner recommendations the orchestrator adopted, modified or rejected.
 The ledger is the caller-managed raw material for retrospective reviews:
-a slice of entries is pasted to ``comms-partner`` (the ``retro-review``
-skill) through the ordinary ``context`` argument of the ask tools.
+a slice of entries is pasted to an advisory partner through the ordinary
+``context`` argument of the ask tools.
 
 Entry contract (``schema_version`` 1, strict):
 
