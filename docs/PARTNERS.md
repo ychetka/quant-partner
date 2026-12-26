@@ -110,12 +110,12 @@ Boundary notes: advisory only. `spec-compliance-verifier` returns a strict JSON 
 
 ## architect-partner
 
-System and software architecture advisory through the Gemini API, pinned to `gemini-4-carbon` with `thinking_level: "high"`. Senior principal-architect persona: leads with non-functional requirements and trade-offs, prefers the simplest architecture that satisfies the stated requirements (KISS/YAGNI) and makes uncertainty explicit.
+System and software architecture advisory through the Gemini API, pinned to `gemini-4-hydrogen` with `thinking_level: "high"`. Senior principal-architect persona: leads with non-functional requirements and trade-offs, prefers the simplest architecture that satisfies the stated requirements (KISS/YAGNI) and makes uncertainty explicit.
 
 - Toolset: `advisory` - `ask_partner`, `ask_partner_v2`, `ask_partner_dialog` plus the common tools.
 - Default skill: `software-architect`.
 - Skills root: `skills/architect-partner`.
-- Model: `models.default` is `gemini-4-carbon` (fallbacks `gemini-4-argon`, `gemini-3.5-flash`); `generation.thinking_level` is `high` and `temperature` is `0.2`.
+- Model: `models.default` is `gemini-4-hydrogen` (fallbacks `gemini-4-argon`); `generation.thinking_level` is `high` and `temperature` is `0.2`.
 
 | Skill | When to use |
 | --- | --- |
@@ -375,7 +375,7 @@ Boundary notes: `options.openai.base_url` can be any host, so enabling this part
 | Question archetype | Partner | Skill | Tool | Notes |
 | --- | --- | --- | --- | --- |
 | Architecture / stack trade-off | `gh-copilot-partner` | `software-architect` | `ask_partner` | System design, boundaries, decomposition |
-| NFR-first architecture consult (Gemini) | `architect-partner` | `software-architect` | `ask_partner` | Advisory second opinion on `gemini-4-carbon`, `thinking_level` high |
+| NFR-first architecture consult (Gemini) | `architect-partner` | `software-architect` | `ask_partner` | Advisory second opinion on `gemini-4-hydrogen`, `thinking_level` high |
 | Pre-implementation defect audit | `architect-partner` | `architecture-auditor` | `ask_partner` | Paranoid audit of a caller-supplied snapshot; numbered Blocker/Major/Minor registry, no fixes |
 | Implementation plan / dependency choice | `gh-copilot-partner` | `polyglot-developer` | `ask_partner` | Language and library trade-offs |
 | Debugging strategy | `gh-copilot-partner` | `polyglot-developer` | `ask_partner` | Paste symptoms, logs and hypothesis in `question`/`context` |

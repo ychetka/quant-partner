@@ -74,7 +74,7 @@
         "ipv4_only": true
       },
       "models": {
-        "default": "gemini-4-carbon",
+        "default": "gemini-4-hydrogen",
         "utility": "gemini-3.5-flash",
         "fallback": [
           "gemini-4-argon"
