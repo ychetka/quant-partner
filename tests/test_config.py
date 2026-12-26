@@ -102,12 +102,13 @@ class ConfigTest(unittest.TestCase):
                 load_skill(cfg, "broken")
         self.assertEqual(ctx.exception.code, "invalid_config")
 
-    def test_local_openai_partner_uses_shared_skills_root(self):
-        data = json.loads((ROOT / "partners" / "config.example.json").read_text(encoding="utf-8"))
-        data["partners"]["local-openai-partner"]["enabled"] = True
+    def test_partner_with_skills_root_uses_shared_skills_dir(self):
+        # A synthetic partner pointing its skills_root at another
+        # partner's pack directory resolves skills from that shared
+        # root instead of skills/<partner_id>.
+        section = _partner_section(skills_root="skills/gh-copilot-partner")
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "config.json"
-            path.write_text(json.dumps(data), encoding="utf-8")
+            path = _write_config(Path(tmp), {"local-openai-partner": section})
             cfg = load_partner_config("local-openai-partner", path, environ={})
         self.assertEqual(cfg.skills_root, "skills/gh-copilot-partner")
         self.assertIn("software-architect", [skill.name for skill in list_skills(cfg)])

@@ -46,7 +46,7 @@ from .scan import scan_for_secrets
 # ``prompt_version`` must stay a strict ISO date: the artifact schema
 # validates it with ``\d{4}-\d{2}-\d{2}`` plus ``date.fromisoformat``.
 PROMPT_VERSION = "2026-11-04"
-PARTNER_VERSION = "0.3.1"
+PARTNER_VERSION = "0.4.0"
 
 _OPTION_DEFAULTS: dict[str, Any] = {
     "max_diff_chars": 200_000,
@@ -125,7 +125,7 @@ def _fallback_artifact(partner_id: str, backend: str) -> dict[str, Any]:
         "head_sha": "0" * 40,
         "base_sha": "0" * 40,
         "provenance": {
-            "partner_id": _safe_name(partner_id, "auto-reviewer"),
+            "partner_id": _safe_name(partner_id, "review-partner"),
             "backend": _safe_name(backend, "unknown"),
             "model_alias": "(unresolved)",
             "model_requested": "(unresolved)",
@@ -151,7 +151,7 @@ def failure_text(*, code: str, message: str, partner_id: str = "", backend: str 
     """Serialize an error artifact for failures before a service exists."""
     try:
         provenance = {
-            "partner_id": _safe_name(partner_id, "auto-reviewer"),
+            "partner_id": _safe_name(partner_id, "review-partner"),
             "backend": _safe_name(backend, "unknown"),
             "model_alias": "(unresolved)",
             "model_requested": "(unresolved)",

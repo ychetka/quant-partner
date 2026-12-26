@@ -17,7 +17,7 @@ from review.cache import ArtifactCache, idempotency_key  # noqa: E402
 
 _KEY_PARAMS = {
     "prompt_version": "2026-11-02",
-    "partner_id": "auto-reviewer",
+    "partner_id": "review-partner",
     "backend": "copilot-direct",
     "model_alias": "claude",
     "model_requested": "claude-sonnet-5.5",
@@ -41,7 +41,7 @@ def _artifact(status: str = "ok", **overrides: Any) -> dict[str, Any]:
         "head_sha": "b" * 40,
         "base_sha": "c" * 40,
         "provenance": {
-            "partner_id": "auto-reviewer",
+            "partner_id": "review-partner",
             "backend": "copilot-direct",
             "model_alias": "claude",
             "model_requested": "claude-sonnet-5.5",

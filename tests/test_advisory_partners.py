@@ -74,10 +74,10 @@ ADVISORY_PARTNERS = {
         "temperature": 0.4,
         "timeout": 240,
     },
-    "market-partner": {
-        "harness": "harness/market-partner.txt",
+    "org-market-partner": {
+        "harness": "harness/org-market-partner.txt",
         "default_skill": "market-synthesis",
-        "skills_root": "skills/market-partner",
+        "skills_root": "skills/org-market-partner",
         "skills": {"market-synthesis"},
         "temperature": 0.3,
         "timeout": 240,
@@ -106,10 +106,10 @@ ADVISORY_PARTNERS = {
         "temperature": 0.2,
         "timeout": 600,
     },
-    "media-partner": {
-        "harness": "harness/media-partner.txt",
+    "media-analysis-partner": {
+        "harness": "harness/media-analysis-partner.txt",
         "default_skill": "media-analysis",
-        "skills_root": "skills/media-partner",
+        "skills_root": "skills/media-analysis-partner",
         "skills": {"media-analysis"},
         "temperature": 0.3,
         "timeout": 240,
@@ -260,7 +260,7 @@ class AdvisoryHarnessTest(unittest.TestCase):
         )
 
     def test_market_harness_honest_capability_clause(self):
-        text = self._harness("market-partner").lower()
+        text = self._harness("org-market-partner").lower()
         self.assertIn("no live data", text)
         self.assertIn("web access", text)
         self.assertIn("monitoring", text)
@@ -314,7 +314,7 @@ class AdvisoryHarnessTest(unittest.TestCase):
             self.assertIn(clause, text)
 
     def test_media_harness_transcript_boundary_clauses(self):
-        text = self._harness("media-partner").lower()
+        text = self._harness("media-analysis-partner").lower()
         for clause in (
             "transcript",
             "watched",
@@ -394,9 +394,11 @@ class AdvisoryGroundingContractTest(unittest.TestCase):
             if raw.get("enabled", True) and raw.get("toolset") != "advisory"
         }
         # The sweep must really cover every enabled non-advisory
-        # partner - one per code and review toolset. Disabled partners
-        # cannot be loaded, so they cannot be checked here.
-        self.assertEqual({"gh-copilot-partner", "auto-reviewer"}, non_advisory)
+        # partner - the example config ships exactly one (the code
+        # toolset) since no review-toolset partner is configured.
+        # Disabled partners cannot be loaded, so they cannot be
+        # checked here.
+        self.assertEqual({"gh-copilot-partner"}, non_advisory)
         for partner_id in sorted(non_advisory):
             for tool in PartnerMCPServer(partner_id).tools():
                 properties = tool["inputSchema"]["properties"]

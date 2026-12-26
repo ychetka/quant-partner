@@ -32,73 +32,6 @@
       },
       "timeout_seconds": 240
     },
-    "auto-reviewer": {
-      "enabled": true,
-      "toolset": "review",
-      "backend": "gemini",
-      "harness": "harness/auto-reviewer.txt",
-      "default_skill": "reviewer",
-      "skills_root": "skills/auto-reviewer",
-      "auth": {
-        "gemini_api_key": "GEMINI_API_KEY_HERE"
-      },
-      "options": {
-        "ipv4_only": true,
-        "review": {
-          "max_diff_chars": 200000,
-          "max_context_chars": 50000,
-          "max_files": 20,
-          "max_file_chars": 100000,
-          "max_findings": 20,
-          "cache_dir": ".cache/auto-reviewer",
-          "cache_ttl_seconds": 86400,
-          "allowed_models": {
-            "gemini": {
-              "backend_model": "gemini-3.5-flash",
-              "match": "exact"
-            }
-          }
-        }
-      },
-      "model": "gemini-3.5-flash",
-      "models": {
-        "default": "gemini-3.5-flash",
-        "utility": "gemini-3.5-flash",
-        "fallback": [
-          "gemini-3.8-flash",
-          "gemini-3.5-flash"
-        ]
-      },
-      "generation": {
-        "temperature": 0.1,
-        "max_tokens": 8192,
-        "thinking_level": "high",
-        "max_continuations": 8
-      },
-      "timeout_seconds": 240
-    },
-    "local-openai-partner": {
-      "enabled": false,
-      "toolset": "code",
-      "backend": "openai-compatible",
-      "harness": "harness/gh-copilot-partner.txt",
-      "default_skill": "software-architect",
-      "skills_root": "skills/gh-copilot-partner",
-      "auth": {
-        "api_key": "OPTIONAL_API_KEY_HERE"
-      },
-      "options": {
-        "openai": {
-          "base_url": "http://127.0.0.1:4141/v1"
-        }
-      },
-      "model": "claude-sonnet-5",
-      "generation": {
-        "temperature": 0.2,
-        "max_tokens": 8192
-      },
-      "timeout_seconds": 240
-    },
     "software-architect-partner": {
       "enabled": true,
       "toolset": "advisory",
@@ -273,13 +206,13 @@
       },
       "timeout_seconds": 240
     },
-    "market-partner": {
+    "org-market-partner": {
       "enabled": true,
       "toolset": "advisory",
       "backend": "gemini",
-      "harness": "harness/market-partner.txt",
+      "harness": "harness/org-market-partner.txt",
       "default_skill": "market-synthesis",
-      "skills_root": "skills/market-partner",
+      "skills_root": "skills/org-market-partner",
       "auth": {
         "gemini_api_key": "GEMINI_API_KEY_HERE"
       },
@@ -389,13 +322,13 @@
       },
       "timeout_seconds": 600
     },
-    "media-partner": {
+    "media-analysis-partner": {
       "enabled": true,
       "toolset": "advisory",
       "backend": "gemini",
-      "harness": "harness/media-partner.txt",
+      "harness": "harness/media-analysis-partner.txt",
       "default_skill": "media-analysis",
-      "skills_root": "skills/media-partner",
+      "skills_root": "skills/media-analysis-partner",
       "auth": {
         "gemini_api_key": "GEMINI_API_KEY_HERE"
       },

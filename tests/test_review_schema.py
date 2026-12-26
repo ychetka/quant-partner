@@ -22,7 +22,7 @@ from review.schema import (  # noqa: E402
 
 def _provenance(**overrides: Any) -> dict[str, Any]:
     provenance = {
-        "partner_id": "auto-reviewer",
+        "partner_id": "review-partner",
         "backend": "copilot-direct",
         "model_alias": "claude",
         "model_requested": "claude-sonnet-5.5",
