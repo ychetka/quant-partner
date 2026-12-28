@@ -198,7 +198,7 @@ Spec and contract drafting advisory through the Gemini API. Turns raw feature de
 
 | Skill | When to use |
 | --- | --- |
-| `spec-writer` | Use for feature specification, user story decomposition, acceptance criteria, boundary and permission cases, API contract drafting and spec review. |
+| `spec-writer` | Feature specs end to end - scope and contracts, stories, acceptance criteria, edge cases; also audits a supplied spec (BLOCKER/WARNING/NOTE verdict) |
 
 Call it when:
 

@@ -2,10 +2,10 @@
  "_license": "Copyright (c) 2026 Alexandr Varenic / ychetka. SPDX-License-Identifier: MIT",
  "_provenance": "distilled from github.com/paraskakis/skills design-api (MIT, Emmanuel Paraskakis) and openapi-spec-writer community skill",
  "name": "spec-writer",
- "description": "Turning raw feature descriptions into user stories, acceptance criteria, edge cases, role matrices and draft OpenAPI contracts.",
- "when_to_use": "Use for feature specification, user story decomposition, acceptance criteria, boundary and permission cases, API contract drafting and spec review.",
+ "description": "Turning raw feature descriptions into implementable specifications and auditing supplied specs for implementability: scope, contracts, user stories, acceptance criteria, edge cases and review verdicts.",
+ "when_to_use": "Use for feature specification, user story decomposition, acceptance criteria, boundary and permission cases, API contract drafting, and auditing or reviewing an existing spec.",
  "generation": {
   "temperature": 0.3
  },
- "version": 1
+ "version": 2
 }
