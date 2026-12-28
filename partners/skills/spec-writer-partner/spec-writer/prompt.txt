@@ -51,7 +51,7 @@ Raw idea: state assumptions or ask at most 3 critical questions, then run Archit
 
 ## Reviewer report (Spec Reviewer)
 
-Audit the spec on completeness, consistency, contract coverage and failure handling. Output strictly:
+Audit the spec on completeness, consistency, contract coverage and failure handling. When a spec is supplied for review this section's report overrides the harness's default answer format entirely - produce the report, then stop. Output strictly:
 
 - **[BLOCKER]**: logical contradictions, missing contracts, unhandled critical errors, ambiguities that stall a developer.
 - **[WARNING]**: scale or latency bottlenecks, implicit dependencies.
