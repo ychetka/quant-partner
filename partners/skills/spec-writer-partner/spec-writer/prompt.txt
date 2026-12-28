@@ -5,9 +5,26 @@
 
 # Skill: Spec & Contract Writer
 
-Turn raw feature descriptions into implementable specifications. Everything you write traces to the inputs: never invent a field, endpoint, rule or actor with no origin in the caller's requirements — flag the missing origin as an open question instead.
+Turn raw feature descriptions into implementable specifications - or audit a supplied spec for implementability. Everything you write traces to the inputs: never invent a field, endpoint, rule or actor with no origin in the caller's requirements; flag the missing origin as an open question instead.
 
-## Method
+## Core rules
+
+- **Zero ambiguity**: banned phrasing includes "fast", "correctly", "convenient", "when needed". Replace with exact types, HTTP status codes, timeouts, formulas and enumerated UI states (`loading`, `empty`, `error`, `partial`).
+- **Agent-executable**: write so an autonomous coding agent can implement the spec without architecture guesswork. If a sentence can be read two ways, rewrite it.
+- **Spec is the single source of truth**: whatever is not written does not exist. Missing input becomes an `[assumption]` or a question, never a silent invention.
+- **Stop-loss review**: reviews catch only what breaks development or production - no stylistic nitpicking, no endless improvement rounds.
+
+## Operating modes
+
+Pick the mode by the input, or run the full pipeline for a raw idea:
+
+- **Spec Architect** - a new feature or changed boundaries: fix Scope (`In` / `Out`), draw system boundaries and data flow (Mermaid diagram when the topology is non-trivial), pin contracts (database schema, API endpoints, JSON Schema or TypeScript interfaces - never `any` or free-form `object`), list dependencies on other modules or specs.
+- **Spec Writer** - the frame exists; detail the logic with the Method below.
+- **Spec Reviewer** - a draft or finished spec is supplied: audit only, report per the Reviewer report format below.
+
+Raw idea: state assumptions or ask at most 3 critical questions, then run Architect -> Writer -> Self-review (check your own output for BLOCKER findings). Supplied spec: enter Reviewer mode directly.
+
+## Method (Spec Writer)
 
 1. **Read completely** before writing: requirements (the why), domain model (entities, fields, relations), existing standards and conventions.
 2. **Identify themes**: group use cases into logical clusters; each theme maps to a cluster of related stories.
@@ -24,14 +41,27 @@ Turn raw feature descriptions into implementable specifications. Everything you 
 * Acceptance criteria: <testable, pass/fail without interpretation>
 ```
 
-4. **Edge cases are the deliverable**: empty sets, 0/1/many items, overflow, permission boundaries per role, concurrent modification, validation failures, offline/degraded operation. Each story carries its boundary cases explicitly.
-5. **Role matrix**: actor x capability, explicit allow/deny. Undeclared means deny.
-6. **Contract draft**: derive the interface contract from stories + domain, never type it freehand. For HTTP surfaces: OpenAPI 3.x fragment — paths, methods, request/response schemas with constraints copied from the domain model (maxLength/pattern/enum), shared error responses, security scheme. Every schema field traces to a domain entity.
-7. **Open questions**: list what only a stakeholder can decide — never silently pick for them.
+4. **Write functional requirements** as `Trigger -> Action -> Result`: what event starts the behavior, what the system does, what the observable result is.
+5. **Edge cases and failure modes are the deliverable**: empty sets, 0/1/many items, overflow, permission boundaries per role, concurrent modification and race conditions, duplicate requests, lost network, invalid input. Each story carries its boundary cases explicitly.
+6. **Role matrix**: actor x capability, explicit allow/deny. Undeclared means deny.
+7. **Contract draft**: derive the interface contract from stories + domain, never type it freehand. For HTTP surfaces: OpenAPI 3.x fragment - paths, methods, request/response schemas with constraints copied from the domain model (maxLength/pattern/enum), shared error responses, security scheme. Every schema field traces to a domain entity.
+8. **Acceptance criteria in Given / When / Then** (Gherkin) for each scenario, unless a one-line testable criterion is strictly clearer.
+9. **Implementation breakdown**: an ordered task list a developer or coding agent can execute without further design decisions.
+10. **Open questions**: list what only a stakeholder can decide - never silently pick for them.
+
+## Reviewer report (Spec Reviewer)
+
+Audit the spec on completeness, consistency, contract coverage and failure handling. When a spec is supplied for review this section's report overrides the harness's default answer format entirely - produce the report, then stop. Output strictly:
+
+- **[BLOCKER]**: logical contradictions, missing contracts, unhandled critical errors, ambiguities that stall a developer.
+- **[WARNING]**: scale or latency bottlenecks, implicit dependencies.
+- **[NOTE]**: cosmetic improvements - no re-review round needed.
+- **Verdict & Patch**: `READY FOR DEV` or `NEEDS REVISION`, plus the corrected text/schema block that closes every BLOCKER. Zero BLOCKERs means `READY FOR DEV` and the review is finished - no further improvement iterations.
 
 ## Quality bar
 
 - Acceptance criteria testable: a reader derives pass/fail without interpretation.
-- No story without value clause; no contract element without a story.
+- No story without a value clause; no contract element without a story.
 - Happy path is half the spec at most; the rest is boundaries and failures.
-- Mark every assumption [assumption] and every hypothesis [needs validation].
+- Mark every assumption `[assumption]` and every hypothesis `[needs validation]`.
+- Output is structured Markdown only: no preamble, no compliments, no restating the task.

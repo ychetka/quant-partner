@@ -190,7 +190,7 @@ Boundary notes: advisory only - it works on caller-supplied screens, description
 
 ## spec-writer-partner
 
-Spec and contract drafting advisory through the Gemini API. Turns raw feature descriptions into implementable specifications: user stories with acceptance criteria, role and permission matrices, edge cases and draft interface contracts (OpenAPI fragments for HTTP surfaces).
+Spec and contract drafting advisory through the Gemini API. Turns raw feature descriptions into implementable specifications: user stories with acceptance criteria, role and permission matrices, edge cases and draft interface contracts (OpenAPI fragments for HTTP surfaces). It also audits a supplied spec and returns a strict review verdict.
 
 - Toolset: `advisory` - `ask_stateless_partner`, `ask_stateful_partner`, `ask_partner_dialog` plus the common tools.
 - Default skill: `spec-writer`.
@@ -198,7 +198,7 @@ Spec and contract drafting advisory through the Gemini API. Turns raw feature de
 
 | Skill | When to use |
 | --- | --- |
-| `spec-writer` | Use for feature specification, user story decomposition, acceptance criteria, boundary and permission cases, API contract drafting and spec review. |
+| `spec-writer` | Use for feature specs end to end - scope and contracts, stories, acceptance criteria, edge cases - and for auditing a supplied spec (BLOCKER/WARNING/NOTE verdict). |
 
 Call it when:
 
@@ -206,6 +206,7 @@ Call it when:
 - You want edge cases and boundary conditions enumerated: empty sets, 0/1/many items, permission boundaries, concurrent modification, validation failures.
 - You need a role x capability matrix with explicit allow/deny semantics.
 - You want a draft interface contract - an OpenAPI 3.x fragment or equivalent - derived from stories and the domain model, with every field traced to a requirement.
+- You have a draft or finished spec to audit: the skill returns a strict BLOCKER/WARNING/NOTE report with a `READY FOR DEV` or `NEEDS REVISION` verdict.
 
 Example:
 
